@@ -1,59 +1,93 @@
 # Bank Austria KYC Pre-filler
 
-MVP for the Bank Austria × 42 Vienna use case **KYC questionnaire pre-filling**: staff upload a customer's documents, the service fills the KYC questionnaire, and every value shows the exact line it came from. Staff review, edit and approve; every action goes into an audit log.
+[![ci](https://github.com/ValGSgit/Bank-Austria-KYC-Prefiller/actions/workflows/ci.yml/badge.svg)](https://github.com/ValGSgit/Bank-Austria-KYC-Prefiller/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 
-> All data in this repository is synthetic. No real customer data is ever committed.
+Prototype for the Bank Austria × 42 Vienna use case **KYC questionnaire pre-filling**. Staff upload a customer's documents; the service fills the KYC questionnaire and shows, for every value, the exact line it came from. Staff review, correct and approve; every action is logged.
 
-## How it works
+> All data in this repository is synthetic. No real customer data is ever committed. This is an independent student prototype, not a Bank Austria product.
 
-1. **Upload:** staff add the customer's documents (passport, Meldezettel, payslip).
-2. **Read:** each file becomes numbered lines and gets a document type (`backend/app/pipeline/read.py`).
-3. **Extract:** rules first; an LLM only for fields the rules missed, and only if the bank approves one (`extract.py`).
-4. **Check and map:** one value per field by source priority; conflicts, low confidence and expired IDs are flagged (`check.py`).
-5. **Review and edit:** flagged and missing fields first, source line highlighted (`frontend/src/views/ReviewView.vue`).
-6. **Approve and export:** possible only when nothing is flagged or missing.
+## What it does
 
-Details: [docs/architecture.md](docs/architecture.md).
+| Step | Who | What happens |
+| --- | --- | --- |
+| 1 Upload | Staff | Choose *new customer* or *existing customer with a change*, add documents. Files are checked before anything is read ([upload rules](SECURITY.md#uploads)). |
+| 2 Read | Service | Each document becomes numbered, cleaned lines and gets a type: passport, Meldezettel, payslip. |
+| 3 Extract | Service | Rules first. A language model may fill gaps later, only if the bank approves one. |
+| 4 Check and map | Service | One value per field by source priority. Conflicts between documents, low confidence and expired IDs are flagged. |
+| 5 Review | Staff | "Needs attention" first, source line highlighted, inline format checks, form preview. |
+| 6 Approve and export | Staff | Only possible with nothing open. Export as CSV or JSON with sources and the audit log. |
 
-## Run it
+Architecture and data model: [docs/architecture.md](docs/architecture.md) · API: [docs/api.md](docs/api.md) · Security: [SECURITY.md](SECURITY.md)
+
+## Run it locally
+
+Requirements: Python 3.11 or newer, Node.js 20 or newer.
 
 ```bash
-# API: http://localhost:8000/docs
+# API on http://localhost:8000 (interactive docs at /docs)
 cd backend
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 
-# Review screen: http://localhost:5173
+# Review screen on http://localhost:5173 (second terminal)
 cd frontend
 npm install
 npm run dev
 ```
 
-A sample case `KYC-0142` loads on start, with two flagged and two missing fields.
+The sample case `KYC-0142` loads on start, with two flagged and two missing fields. The files in `backend/samples/kyc-0142/` can also be uploaded as a new case.
 
-## Test
+### Configuration
+
+All limits have safe defaults and can be changed with environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `KYC_MAX_FILE_BYTES` | 10485760 | Largest accepted document (10 MiB) |
+| `KYC_MAX_FILES` | 10 | Documents per case |
+| `KYC_MAX_PDF_PAGES` | 30 | Pages per PDF |
+| `KYC_MAX_TEXT_CHARS` | 200000 | Text read from one document |
+| `KYC_MAX_FIELD_CHARS` | 300 | Longest value for any field |
+| `KYC_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated origins allowed to call the API |
+
+## Tests
 
 ```bash
-cd backend && pytest
+cd backend && pytest        # pipeline, API, golden and security tests
+cd frontend && npm run build
 ```
 
-`tests/golden/` holds the expected output for each sample case. When a rule changes, the golden test shows which fields moved.
+`backend/tests/golden/` holds the expected output for each sample case. When a rule changes, the golden test shows which fields moved. CI runs both on every push.
 
 ## Repository layout
 
 ```
 backend/
-  app/main.py             REST API
+  app/main.py             REST API, security headers
+  app/uploads.py          upload validation
+  app/inputs.py           field value validation and cleaning
+  app/settings.py         limits (environment variables)
   app/models.py           FieldRecord, Case, AuditEntry
   app/pipeline/           read -> extract -> check and map
-  app/config/             questionnaire definitions (placeholder until the bank's version arrives)
+  app/config/             questionnaire definition (placeholder until the bank's version arrives)
   samples/                synthetic documents
-  tests/                  pipeline, API and golden tests
-frontend/                 Vue 3 + Vite review screen
-docs/                     architecture and decision records
+  tests/
+frontend/
+  src/style.css           design tokens: spacing, type, colour
+  src/validation.js       instant checks that mirror the API's
+  src/views/              case list and intake, review screen
+docs/                     architecture, API, decision records
 ```
 
-## Links
+## Project status
 
-- Project hub (requirements, sprint plan, open questions): https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXXYkD
+MVP scaffold ahead of the use-case work, which starts after onboarding in early 2027. Open questions that will change the code are listed in [CLAUDE.md](CLAUDE.md#open-questions-that-change-the-code). Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- Project hub (requirements, sprint plan): https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXXYkD
 - Interface design: https://claude.ai/artifact/PNEDaGkK2xbEeqBSBo2ixS
+
+## License
+
+[MIT](LICENSE) © 2026 Valentino Garcia Susini. Colours follow Bank Austria's public brand red for the prototype; no Bank Austria logos or other brand assets are included.

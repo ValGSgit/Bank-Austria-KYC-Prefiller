@@ -6,11 +6,11 @@ Staff upload documents and approve the result; the extraction service does every
 
 | Step | Who | Module | Output |
 | --- | --- | --- | --- |
-| 1 Upload | Staff | `POST /api/cases` | Files for one case |
+| 1 Upload | Staff | `POST /api/cases`, `uploads.py` | Validated files for one case |
 | 2 Read | Service | `pipeline/read.py` | Numbered lines per page, document type |
 | 3 Extract | Service | `pipeline/extract.py` | Candidates: field, value, confidence, source line, method |
 | 4 Check and map | Service | `pipeline/check.py` | One `FieldRecord` per questionnaire field, with status and note |
-| 5 Review and edit | Staff | `ReviewView.vue`, `PATCH /fields/{id}` | Edited or checked fields, audit entries |
+| 5 Review and edit | Staff | `ReviewView.vue`, `PATCH /fields/{id}`, `inputs.py` | Validated edits or confirmed fields, audit entries |
 | 6 Approve and export | Staff | `POST /approve`, `GET /export` | Locked case, filled questionnaire, full audit log |
 
 Staff corrections are the measure of accuracy: each one becomes a golden test case.
@@ -42,14 +42,7 @@ Statuses: `auto`, `flagged`, `missing`, `edited`, `checked`, `approved`. Approva
 
 ## API
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/cases` | Case list with flagged and missing counts |
-| `POST /api/cases` | Upload documents, run the pipeline, create a case |
-| `GET /api/cases/{id}` | Case with documents, fields and audit log |
-| `PATCH /api/cases/{id}/fields/{field}` | `{"value": ...}` edits, `{"checked": true}` confirms a flagged value |
-| `POST /api/cases/{id}/approve` | Locks the case; 409 while fields are unresolved |
-| `GET /api/cases/{id}/export` | Filled questionnaire, sources and audit log (JSON; the bank's template later) |
+Endpoints, errors and the case format: [api.md](api.md). Upload and input rules: [../SECURITY.md](../SECURITY.md).
 
 ## Roadmap items deliberately left out of the MVP
 

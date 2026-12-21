@@ -16,7 +16,10 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - **Nothing is approved automatically.** Flagged and missing fields block approval; the API enforces it, not just the UI.
 - **Log every human action** in `Case.audit`.
 - When a rule changes, update `tests/golden/` deliberately and say why in the commit.
-- Questionnaire fields live in `backend/app/config/*.json`, not in code.
+- Questionnaire fields live in `backend/app/config/*.json`, not in code, including each field's `format` and `max_length`.
+- **Validate at the API.** Uploads go through `uploads.py`, typed values through `inputs.py`; `frontend/src/validation.js` only mirrors them. Keep both in step.
+- **No raw HTML rendering** (`v-html`, `innerHTML`). Use the tokens in `frontend/src/style.css` for spacing, type and colour.
+- See SECURITY.md for the full rule set and what is still missing before real data.
 
 ## Commands
 

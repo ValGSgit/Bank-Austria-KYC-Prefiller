@@ -1,0 +1,37 @@
+# API
+
+Base path `/api`. JSON in and out unless stated. Interactive docs run at `http://localhost:8000/docs`.
+
+Errors answer `{"detail": "message"}` or `{"detail": {"message": "...", ...}}`. Validation of request shape answers 422 with FastAPI's standard list.
+
+| Method and path | Purpose | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /limits` | Upload limits and customer types, for the frontend's checks | 200 | — |
+| `GET /cases` | Case list with flagged and missing counts | 200 | — |
+| `POST /cases` | Create a case from documents (multipart: `files`, `customer_type`) | 201, the case | 413 too large · 415 wrong type · 422 empty, damaged, encrypted, too many files or pages, unknown customer type |
+| `GET /cases/{id}` | Case with documents, fields and audit log | 200 | 404 · 422 malformed id |
+| `PATCH /cases/{id}/fields/{field}` | `{"value": "..."}` edits a value; `{"checked": true}` confirms a flagged one | 200, the case | 404 · 409 case approved · 422 value rejected (`detail.message`, `detail.field`) |
+| `POST /cases/{id}/approve` | Lock the case | 200, the case | 409 open fields (`detail.fields`) or already approved |
+| `GET /cases/{id}/export` | Filled questionnaire, sources and audit log | 200 JSON | 409 not approved |
+| `GET /cases/{id}/export.csv` | Questionnaire as semicolon CSV for Excel, formulas neutralised | 200 `text/csv` | 409 not approved |
+
+## Case
+
+```json
+{
+  "id": "KYC-0142",
+  "customer_type": "New private customer",
+  "status": "in_review",
+  "documents": [{"name": "meldezettel.txt", "doc_type": "meldezettel", "lines": [{"page": 1, "line": 4, "text": "Adresse: Praterstraße 21/4, 1020 Wien"}]}],
+  "fields": [{
+    "id": "address", "label": "Residential address", "section": "Address",
+    "value": "Praterstraße 21/4, 1020 Wien", "confidence": 0.91, "method": "rule",
+    "source": {"document": "meldezettel.txt", "doc_type": "meldezettel", "page": 1, "line": 4, "text": "Adresse: Praterstraße 21/4, 1020 Wien"},
+    "status": "flagged", "note": "The Payslip shows Taborstraße 8, 1020 Wien. ...",
+    "placeholder": null, "format": "text", "max_length": 160
+  }],
+  "audit": [{"at": "2026-12-21T09:12:00Z", "actor": "Service", "action": "extracted", "field": null, "old": null, "new": "pre-filled 8 of 10 fields ..."}]
+}
+```
+
+Field statuses: `auto`, `flagged`, `missing`, `edited`, `checked`, `approved`. Approval is refused while any field is `flagged` or `missing`.
