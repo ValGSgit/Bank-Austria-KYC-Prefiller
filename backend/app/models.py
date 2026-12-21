@@ -40,6 +40,8 @@ class FieldRecord(BaseModel):
     status: Status
     note: str | None = None
     placeholder: str | None = None
+    format: str = "text"         # date, id_document, yes_no, name, text
+    max_length: int | None = None
 
 
 class DocLine(BaseModel):

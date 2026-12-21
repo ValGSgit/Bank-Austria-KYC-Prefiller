@@ -2,15 +2,108 @@
   "name": "KYC questionnaire, new private customer (placeholder version)",
   "note": "Field list is a placeholder until Bank Austria shares the real questionnaire. 'sources' is the document priority for each field; an empty list means staff fill it in.",
   "fields": [
-    {"id": "full_name", "label": "Full name", "section": "Identity", "sources": ["passport", "meldezettel", "payslip"]},
-    {"id": "dob", "label": "Date of birth", "section": "Identity", "sources": ["passport", "meldezettel"]},
-    {"id": "nationality", "label": "Nationality", "section": "Identity", "sources": ["passport"]},
-    {"id": "id_number", "label": "ID document number", "section": "Identity", "sources": ["passport"]},
-    {"id": "id_expiry", "label": "ID valid until", "section": "Identity", "sources": ["passport"], "check": "not_expired"},
-    {"id": "address", "label": "Residential address", "section": "Address", "sources": ["meldezettel", "payslip"]},
-    {"id": "occupation", "label": "Occupation", "section": "Occupation and funds", "sources": ["payslip"]},
-    {"id": "employer", "label": "Employer", "section": "Occupation and funds", "sources": ["payslip"]},
-    {"id": "source_funds", "label": "Source of funds", "section": "Occupation and funds", "sources": [], "placeholder": "Ask the customer"},
-    {"id": "pep", "label": "Politically exposed person", "section": "Risk", "sources": [], "placeholder": "Staff to confirm: yes or no"}
+    {
+      "id": "full_name",
+      "label": "Full name",
+      "section": "Identity",
+      "sources": [
+        "passport",
+        "meldezettel",
+        "payslip"
+      ],
+      "format": "name",
+      "max_length": 120
+    },
+    {
+      "id": "dob",
+      "label": "Date of birth",
+      "section": "Identity",
+      "sources": [
+        "passport",
+        "meldezettel"
+      ],
+      "format": "date",
+      "max_length": 10
+    },
+    {
+      "id": "nationality",
+      "label": "Nationality",
+      "section": "Identity",
+      "sources": [
+        "passport"
+      ],
+      "format": "name",
+      "max_length": 60
+    },
+    {
+      "id": "id_number",
+      "label": "ID document number",
+      "section": "Identity",
+      "sources": [
+        "passport"
+      ],
+      "format": "id_document",
+      "max_length": 12
+    },
+    {
+      "id": "id_expiry",
+      "label": "ID valid until",
+      "section": "Identity",
+      "sources": [
+        "passport"
+      ],
+      "check": "not_expired",
+      "format": "date",
+      "max_length": 10
+    },
+    {
+      "id": "address",
+      "label": "Residential address",
+      "section": "Address",
+      "sources": [
+        "meldezettel",
+        "payslip"
+      ],
+      "format": "text",
+      "max_length": 160
+    },
+    {
+      "id": "occupation",
+      "label": "Occupation",
+      "section": "Occupation and funds",
+      "sources": [
+        "payslip"
+      ],
+      "format": "text",
+      "max_length": 80
+    },
+    {
+      "id": "employer",
+      "label": "Employer",
+      "section": "Occupation and funds",
+      "sources": [
+        "payslip"
+      ],
+      "format": "text",
+      "max_length": 120
+    },
+    {
+      "id": "source_funds",
+      "label": "Source of funds",
+      "section": "Occupation and funds",
+      "sources": [],
+      "placeholder": "Ask the customer",
+      "format": "text",
+      "max_length": 200
+    },
+    {
+      "id": "pep",
+      "label": "Politically exposed person",
+      "section": "Risk",
+      "sources": [],
+      "placeholder": "Staff to confirm: yes or no",
+      "format": "yes_no",
+      "max_length": 3
+    }
   ]
 }

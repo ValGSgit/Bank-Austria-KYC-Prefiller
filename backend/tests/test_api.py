@@ -32,3 +32,17 @@ def test_upload_creates_case():
     fields = {f["id"]: f for f in r.json()["fields"]}
     assert fields["full_name"]["value"] == "Jane Doe"
     assert fields["address"]["status"] == "missing"
+
+
+def test_csv_export_neutralises_formulas():
+    from app.main import _seed, store
+    store._cases.clear()
+    _seed()
+    client.patch("/api/cases/KYC-0142/fields/address", json={"checked": True})
+    client.patch("/api/cases/KYC-0142/fields/occupation", json={"value": "=cmd|' /C calc'!A0"})
+    client.patch("/api/cases/KYC-0142/fields/source_funds", json={"value": "Salary"})
+    client.patch("/api/cases/KYC-0142/fields/pep", json={"value": "no"})
+    assert client.post("/api/cases/KYC-0142/approve").status_code == 200
+    csv_text = client.get("/api/cases/KYC-0142/export.csv").text
+    assert "'=cmd" in csv_text
+    assert "pep;Politically exposed person;No" in csv_text

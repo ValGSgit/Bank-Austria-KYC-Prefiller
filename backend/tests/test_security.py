@@ -1,0 +1,159 @@
+"""Upload validation, input cleaning and response headers."""
+
+import pymupdf as fitz
+import pytest
+from fastapi.testclient import TestClient
+
+from app import settings
+from app.inputs import InvalidValue, clean_text, spreadsheet_safe, validate_field
+from app.main import app, store
+from app.uploads import safe_filename
+
+client = TestClient(app)
+PASSPORT = b"Reisepass / Passport\nName: DOE, JANE\nDate of birth: 01.01.1990\n"
+
+
+def upload(*files, customer_type=None):
+    data = {"customer_type": customer_type} if customer_type else None
+    return client.post("/api/cases", files=[("files", f) for f in files], data=data)
+
+
+def pdf_bytes(pages=1, text="Reisepass / Passport\nName: DOE, JANE", password=None):
+    doc = fitz.open()
+    for _ in range(pages):
+        doc.new_page().insert_text((72, 72), text)
+    kwargs = {"encryption": fitz.PDF_ENCRYPT_AES_256, "user_pw": password, "owner_pw": password} if password else {}
+    data = doc.tobytes(**kwargs)
+    doc.close()
+    return data
+
+
+# --- uploads ---------------------------------------------------------------
+
+def test_pdf_upload_is_read():
+    r = upload(("passport.pdf", pdf_bytes(), "application/pdf"))
+    assert r.status_code == 201
+    assert {f["id"]: f for f in r.json()["fields"]}["full_name"]["value"] == "Jane Doe"
+
+
+def test_content_type_is_ignored_signature_decides():
+    r = upload(("passport.pdf", b"MZ\x90\x00 not a pdf at all", "application/pdf"))
+    assert r.status_code == 415
+
+
+def test_extension_must_match_content():
+    r = upload(("passport.pdf", PASSPORT, "application/pdf"))
+    assert r.status_code == 415 and "extension" in r.json()["detail"]["message"]
+
+
+def test_images_are_refused_until_ocr_exists():
+    r = upload(("scan.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, "image/png"))
+    assert r.status_code == 415 and "OCR" in r.json()["detail"]["message"]
+
+
+def test_empty_file_is_refused():
+    assert upload(("empty.txt", b"   \n", "text/plain")).status_code == 422
+
+
+def test_oversized_file_is_refused(monkeypatch):
+    monkeypatch.setattr(settings, "MAX_FILE_BYTES", 1024)
+    assert upload(("big.txt", b"a" * 2048, "text/plain")).status_code == 413
+
+
+def test_too_many_files(monkeypatch):
+    monkeypatch.setattr(settings, "MAX_FILES", 2)
+    r = upload(*[(f"p{i}.txt", PASSPORT, "text/plain") for i in range(3)])
+    assert r.status_code == 422
+
+
+def test_damaged_pdf():
+    r = upload(("broken.pdf", b"%PDF-1.7\n garbage", "application/pdf"))
+    assert r.status_code == 422 and "damaged" in r.json()["detail"]["message"]
+
+
+def test_encrypted_pdf():
+    r = upload(("locked.pdf", pdf_bytes(password="secret"), "application/pdf"))
+    assert r.status_code == 422 and "password" in r.json()["detail"]["message"]
+
+
+def test_too_many_pdf_pages(monkeypatch):
+    monkeypatch.setattr(settings, "MAX_PDF_PAGES", 2)
+    assert upload(("long.pdf", pdf_bytes(pages=3), "application/pdf")).status_code == 422
+
+
+def test_unknown_customer_type():
+    assert upload(("p.txt", PASSPORT, "text/plain"), customer_type="<script>").status_code == 422
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("../../etc/passwd", "passwd"),
+    ("C:\\Users\\x\\pass port.PDF", "pass port.pdf"),
+    ("rep\u202eort.txt", "report.txt"),
+    ("<img onerror=x>.txt", "_img onerror_x_.txt"),
+    ("", "document-1"),
+])
+def test_safe_filename(raw, expected):
+    assert safe_filename(raw, 0) == expected
+
+
+def test_duplicate_names_are_made_unique():
+    r = upload(("p.txt", PASSPORT, "text/plain"), ("p.txt", PASSPORT, "text/plain"))
+    assert [d["name"] for d in r.json()["documents"]] == ["p.txt", "p-2.txt"]
+
+
+# --- text inputs -----------------------------------------------------------
+
+def test_clean_text_removes_hidden_characters():
+    assert clean_text("Anna\u200b Maria\u202e\x00  Huber\n") == "Anna Maria Huber"
+
+
+def test_clean_text_length():
+    with pytest.raises(InvalidValue):
+        clean_text("x" * 20, max_len=10)
+
+
+@pytest.mark.parametrize("fmt,raw,ok", [
+    ("date", "14.03.1991", "14.03.1991"),
+    ("yes_no", "no", "No"),
+    ("id_document", "p482 1937", "P4821937"),
+])
+def test_formats_accept_and_normalise(fmt, raw, ok):
+    assert validate_field({"format": fmt}, raw) == ok
+
+
+@pytest.mark.parametrize("fmt,raw", [
+    ("date", "31.02.2020"), ("date", "1991-03-14"), ("yes_no", "maybe"),
+    ("id_document", "P48-21937"), ("name", "Anna <b>Huber</b>"),
+])
+def test_formats_reject(fmt, raw):
+    with pytest.raises(InvalidValue):
+        validate_field({"format": fmt}, raw)
+
+
+def test_api_rejects_bad_value_and_keeps_old_one():
+    store._cases.clear()
+    from app.main import _seed
+    _seed()
+    r = client.patch("/api/cases/KYC-0142/fields/dob", json={"value": "31.02.1991"})
+    assert r.status_code == 422
+    assert {f["id"]: f for f in client.get("/api/cases/KYC-0142").json()["fields"]}["dob"]["value"] == "14.03.1991"
+
+
+def test_path_parameters_are_strict():
+    assert client.get("/api/cases/..%2F..%2Fetc").status_code in (404, 422)
+    assert client.get("/api/cases/KYC-12").status_code == 422
+    assert client.patch("/api/cases/KYC-0142/fields/DOB;drop", json={"value": "x"}).status_code == 422
+
+
+def test_spreadsheet_safe():
+    assert spreadsheet_safe("=HYPERLINK(\"x\")") == "'=HYPERLINK(\"x\")"
+    assert spreadsheet_safe("Anna") == "Anna"
+
+
+# --- responses -------------------------------------------------------------
+
+def test_security_headers():
+    r = client.get("/api/cases")
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert "default-src 'none'" in r.headers["Content-Security-Policy"]

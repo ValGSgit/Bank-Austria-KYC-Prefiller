@@ -38,7 +38,10 @@ def build_fields(config: list[dict], candidates: list[Candidate], today: date | 
         cands = [c for c in candidates if c.field == fid and c.line.doc_type in priority]
         cands.sort(key=lambda c: (priority.index(c.line.doc_type), -c.confidence))
 
-        base = dict(id=fid, label=spec["label"], section=spec["section"], placeholder=spec.get("placeholder"))
+        base = dict(
+            id=fid, label=spec["label"], section=spec["section"], placeholder=spec.get("placeholder"),
+            format=spec.get("format", "text"), max_length=spec.get("max_length"),
+        )
         if not cands:
             records.append(FieldRecord(**base, status=Status.MISSING))
             continue
