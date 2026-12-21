@@ -1,0 +1,12 @@
+{
+  "full_name": {"value": "Anna Maria Huber", "status": "auto"},
+  "dob": {"value": "14.03.1991", "status": "auto"},
+  "nationality": {"value": "Austria", "status": "auto"},
+  "id_number": {"value": "P4821937", "status": "auto"},
+  "id_expiry": {"value": "02.09.2031", "status": "auto"},
+  "address": {"value": "Praterstraße 21/4, 1020 Wien", "status": "flagged"},
+  "occupation": {"value": "Software developer", "status": "flagged"},
+  "employer": {"value": "Example Tech GmbH", "status": "auto"},
+  "source_funds": {"value": "", "status": "missing"},
+  "pep": {"value": "", "status": "missing"}
+}

@@ -1,0 +1,75 @@
+"""Data model shared by the pipeline, the API and the review screen.
+
+Every questionnaire field travels as one FieldRecord: its value, how sure the
+service is, where the value came from, and what a person has done with it.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class Status(str, Enum):
+    AUTO = "auto"          # filled by the service, no issue found
+    FLAGGED = "flagged"    # filled, but a check needs a person's eye
+    MISSING = "missing"    # not found in any document
+    EDITED = "edited"      # changed by staff
+    CHECKED = "checked"    # flagged value confirmed by staff
+    APPROVED = "approved"  # case locked
+
+
+class Source(BaseModel):
+    document: str      # file name of the uploaded document
+    doc_type: str      # passport, meldezettel, payslip, unknown
+    page: int          # 1-based
+    line: int          # 1-based line number on that page
+    text: str          # the full source line, shown in the viewer
+
+
+class FieldRecord(BaseModel):
+    id: str
+    label: str
+    section: str
+    value: str = ""
+    confidence: float = 0.0
+    source: Source | None = None
+    method: str | None = None  # "rule" or "llm"
+    status: Status
+    note: str | None = None
+    placeholder: str | None = None
+
+
+class DocLine(BaseModel):
+    page: int
+    line: int
+    text: str
+
+
+class DocumentView(BaseModel):
+    name: str
+    doc_type: str
+    lines: list[DocLine]
+
+
+class AuditEntry(BaseModel):
+    at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    actor: str
+    action: str              # extracted, edited, checked, approved
+    field: str | None = None
+    old: str | None = None
+    new: str | None = None
+
+
+class Case(BaseModel):
+    id: str
+    customer_type: str
+    status: str = "in_review"  # in_review, approved
+    documents: list[DocumentView]
+    fields: list[FieldRecord]
+    audit: list[AuditEntry] = []
+
+    def unresolved(self) -> list[FieldRecord]:
+        return [f for f in self.fields if f.status in (Status.FLAGGED, Status.MISSING)]

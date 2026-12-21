@@ -1,0 +1,7 @@
+Gehaltsabrechnung 11/2026
+Dienstgeber: Example Tech GmbH
+Dienstnehmer: Anna Maria Huber
+Adresse: Taborstraße 8, 1020 Wien
+Tätigkeit: Softwareentw. (Senior)
+Netto: [AMOUNT]
+SAMPLE DOCUMENT - SYNTHETIC DATA
