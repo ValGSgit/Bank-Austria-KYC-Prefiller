@@ -1,34 +1,50 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
+import { checkFormat } from '../validation.js'
 
 const props = defineProps({ id: { type: String, required: true } })
 
 const kase = ref(null)
 const error = ref('')
+const fieldErrors = ref({})
+const drafts = ref({}) // what staff typed, kept while a value is rejected
 const selectedId = ref(null)
 const activeDoc = ref(null)
+const filter = ref('all')
+const view = ref('fields')
+const confirming = ref(false)
 
 const SECTION_ORDER = ['Identity', 'Address', 'Occupation and funds', 'Risk']
 const DOC_LABEL = { passport: 'Passport', meldezettel: 'Meldezettel', payslip: 'Payslip', unknown: 'Document' }
+const STATUS_LABEL = { auto: 'Auto-filled', flagged: 'Check', missing: 'To fill', edited: 'Edited', checked: 'Checked', approved: 'Approved' }
+
+const isOpen = (f) => f.status === 'flagged' || f.status === 'missing'
 
 async function load() {
   try {
     kase.value = await api.getCase(props.id)
-    const first = kase.value.fields.find((f) => f.status === 'flagged') || kase.value.fields[0]
-    select(first)
+    const first = kase.value.fields.find(isOpen) || kase.value.fields[0]
+    if (first) select(first)
   } catch (e) {
     error.value = e.message
   }
 }
 onMounted(load)
 
-async function run(promise) {
+async function run(promise, fieldId) {
   error.value = ''
   try {
     kase.value = await promise
+    if (fieldId) {
+      delete fieldErrors.value[fieldId]
+      delete drafts.value[fieldId]
+    }
+    return true
   } catch (e) {
-    error.value = e.message
+    if (fieldId && e.status === 422) fieldErrors.value[fieldId] = e.message
+    else error.value = e.message
+    return false
   }
 }
 
@@ -39,30 +55,71 @@ function select(field) {
 }
 
 const approved = computed(() => kase.value?.status === 'approved')
-const selected = computed(() => kase.value?.fields.find((f) => f.id === selectedId.value))
+const fields = computed(() => kase.value?.fields || [])
+const selected = computed(() => fields.value.find((f) => f.id === selectedId.value))
 const doc = computed(() => kase.value?.documents.find((d) => d.name === activeDoc.value))
+const openFields = computed(() => fields.value.filter(isOpen))
+const counts = computed(() => ({
+  total: fields.value.length,
+  open: openFields.value.length,
+  ready: fields.value.length - openFields.value.length,
+}))
+const canApprove = computed(() => !approved.value && counts.value.open === 0)
+
 const sections = computed(() => {
-  if (!kase.value) return []
-  const names = [...new Set([...SECTION_ORDER, ...kase.value.fields.map((f) => f.section)])]
+  const names = [...new Set([...SECTION_ORDER, ...fields.value.map((f) => f.section)])]
+  const shown = fields.value.filter((f) => filter.value === 'all' || (filter.value === 'open' ? isOpen(f) : !isOpen(f)))
   return names
-    .map((name) => ({ name, fields: kase.value.fields.filter((f) => f.section === name) }))
-    .filter((s) => s.fields.length)
+    .map((name) => ({ name, fields: shown.filter((f) => f.section === name), all: fields.value.filter((f) => f.section === name) }))
+    .filter((s) => (view.value === 'preview' ? s.all.length : s.fields.length))
 })
-const counts = computed(() => {
-  const fields = kase.value?.fields || []
-  const flagged = fields.filter((f) => f.status === 'flagged').length
-  const missing = fields.filter((f) => f.status === 'missing').length
-  return { total: fields.length, flagged, missing, ready: fields.length - flagged - missing }
+
+const filters = computed(() => [
+  { id: 'all', label: 'All', count: counts.value.total },
+  { id: 'open', label: 'Needs attention', count: counts.value.open },
+  { id: 'done', label: 'Done', count: counts.value.ready },
+])
+
+const steps = computed(() => {
+  const review = approved.value || confirming.value ? 'done' : 'current'
+  const approve = approved.value ? 'done' : confirming.value ? 'current' : 'next'
+  return [
+    { label: 'Documents', state: 'done' },
+    { label: 'Review', state: review },
+    { label: 'Approve', state: approve },
+  ]
 })
-const canApprove = computed(() => !approved.value && counts.value.flagged === 0 && counts.value.missing === 0)
+
+const listNote = computed(() => {
+  if (view.value === 'preview') return 'As it will be exported. Edit in Fields.'
+  if (filter.value === 'open') return counts.value.open ? `${counts.value.open} fields need you before approval` : ''
+  if (filter.value === 'done') return `${counts.value.ready} fields ready`
+  return 'Select a field to see its source'
+})
 
 const viewerNote = computed(() => {
   const f = selected.value
   if (!f) return ''
-  if (!f.source) return `“${f.label}” is not in any document: fill it in from the customer conversation.`
-  if (f.source.document === activeDoc.value) return `Highlighted: the source of “${f.label}”.`
-  return `The source of “${f.label}” is in ${f.source.document}.`
+  if (!f.source) return `“${f.label}” is not in any document. Fill it in from the customer conversation.`
+  if (f.source.document === activeDoc.value) return `Highlighted: where “${f.label}” comes from.`
+  return `“${f.label}” comes from ${f.source.document}.`
 })
+
+const activity = computed(() => {
+  const label = Object.fromEntries(fields.value.map((f) => [f.id, f.label]))
+  return [...(kase.value?.audit || [])].reverse().map((a) => {
+    const t = new Date(a.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    let what = a.action
+    if (a.action === 'extracted') what = `${a.new}.`
+    if (a.action === 'edited') what = a.new ? `edited ${label[a.field]}: ${a.new}` : `cleared ${label[a.field]}`
+    if (a.action === 'checked') what = `confirmed ${label[a.field]}.`
+    if (a.action === 'approved') what = 'approved the case.'
+    return { t, who: a.actor, what }
+  })
+})
+
+const edits = computed(() => (kase.value?.audit || []).filter((a) => a.action === 'edited').length)
+const confirms = computed(() => (kase.value?.audit || []).filter((a) => a.action === 'checked').length)
 
 function isSourceLine(line) {
   const s = selected.value?.source
@@ -70,132 +127,263 @@ function isSourceLine(line) {
 }
 
 function sourceText(f) {
-  return f.source ? `Source: ${DOC_LABEL[f.source.doc_type] || f.source.document}, page ${f.source.page}, line ${f.source.line}` : 'Source: not found in the documents'
+  return f.source ? `From ${DOC_LABEL[f.source.doc_type] || f.source.document} · page ${f.source.page}, line ${f.source.line}` : 'Not in the documents'
+}
+
+function goToOpen(after) {
+  const list = openFields.value
+  if (!list.length) return
+  const i = list.findIndex((f) => f.id === after)
+  filter.value = 'open'
+  view.value = 'fields'
+  select(list[(i + 1) % list.length])
 }
 
 function onEdit(field, event) {
-  const value = event.target.value
-  if (value !== field.value) run(api.editField(props.id, field.id, value))
+  const raw = event.target.value
+  drafts.value[field.id] = raw
+  if (raw === field.value) {
+    delete drafts.value[field.id]
+    delete fieldErrors.value[field.id]
+    return
+  }
+  const problem = checkFormat(field, raw)
+  if (problem) {
+    fieldErrors.value[field.id] = problem
+    return
+  }
+  run(api.editField(props.id, field.id, raw), field.id)
 }
+
 const onCheck = (field) => run(api.checkField(props.id, field.id))
-const onApprove = () => canApprove.value && run(api.approve(props.id))
+
+function onApprove() {
+  if (approved.value) return
+  if (canApprove.value) confirming.value = true
+  else goToOpen(null)
+}
+
+async function confirmApprove() {
+  if (await run(api.approve(props.id))) {
+    confirming.value = false
+    view.value = 'preview'
+  }
+}
 </script>
 
 <template>
-  <main class="wrap review" v-if="kase">
+  <main v-if="kase" class="wrap stack">
     <section class="head">
-      <div>
-        <div class="title-row">
-          <h1>Case {{ kase.id }}</h1>
-          <span :class="['badge', approved ? 'badge-approved' : 'badge-edited']">{{ approved ? 'Approved' : 'In review' }}</span>
-        </div>
-        <p class="muted">{{ kase.customer_type }} · {{ kase.documents.length }} documents · synthetic data</p>
+      <div class="head-text">
+        <nav aria-label="Breadcrumb" class="crumbs"><RouterLink to="/">Cases</RouterLink><span>/</span><span class="mono">{{ kase.id }}</span></nav>
+        <h1 class="display">{{ fields.find((f) => f.id === 'full_name')?.value || kase.id }}</h1>
+        <p class="muted meta">{{ kase.customer_type }} · {{ kase.documents.length }} documents · questionnaire v1 (placeholder)</p>
       </div>
-      <div class="actions">
-        <button class="btn btn-primary" :aria-disabled="String(!canApprove)" @click="onApprove">Approve and export</button>
-      </div>
+      <ol class="steps" aria-label="Case progress">
+        <li v-for="(s, i) in steps" :key="s.label" :class="s.state" :aria-current="s.state === 'current' ? 'step' : undefined">
+          <span class="dot">{{ s.state === 'done' ? '✓' : i + 1 }}</span>
+          <span class="step-label">{{ s.label }}</span>
+          <span v-if="i < steps.length - 1" class="step-line" aria-hidden="true"></span>
+        </li>
+      </ol>
     </section>
 
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
+    <p v-if="error" role="alert" class="alert alert-error">{{ error }}</p>
 
-    <section class="card progress" aria-label="Progress">
-      <div class="progress-main">
-        <strong>{{ counts.ready }} of {{ counts.total }} fields ready</strong>
+    <section class="card status" aria-label="Review status">
+      <div class="progress">
+        <div><span class="big">{{ counts.ready }}</span> <span class="muted">of {{ counts.total }} fields ready</span></div>
         <div class="bar"><div :style="{ width: (counts.ready / counts.total) * 100 + '%' }"></div></div>
       </div>
-      <span class="badge badge-flagged">{{ counts.flagged }} flagged</span>
-      <span class="badge badge-missing">{{ counts.missing }} missing</span>
-      <p class="muted small">Approve unlocks when no field is flagged or missing. Every edit is logged with your name and time.</p>
+      <div role="group" aria-label="Show fields" class="chips">
+        <button v-for="f in filters" :key="f.id" class="chip" :aria-pressed="String(filter === f.id)" @click="filter = f.id; view = 'fields'">
+          {{ f.label }}<span class="count">{{ f.count }}</span>
+        </button>
+      </div>
+      <div class="actions">
+        <button :class="['btn', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
+        <button v-if="approved" class="btn btn-success">Approved</button>
+        <button v-else-if="canApprove" class="btn btn-primary" @click="onApprove">Approve</button>
+        <button v-else class="btn btn-dark" @click="onApprove">Resolve {{ counts.open }} open fields</button>
+      </div>
     </section>
 
-    <div v-if="approved" role="status" class="approved">
-      <span><strong>Approved.</strong> The filled questionnaire is ready and the audit log is complete.</span>
-      <a :href="api.exportUrl(kase.id)" target="_blank" rel="noopener">Download questionnaire (JSON)</a>
+    <section v-if="confirming && !approved" class="card confirm" role="dialog" aria-labelledby="confirm-title">
+      <div>
+        <p id="confirm-title" class="title">Approve case {{ kase.id }}?</p>
+        <p class="muted">{{ counts.total }} fields · {{ edits }} edits · {{ confirms }} confirmed by you. The questionnaire is locked after approval.</p>
+      </div>
+      <div class="actions">
+        <button class="btn" @click="confirming = false">Back to review</button>
+        <button class="btn btn-primary" @click="confirmApprove">Confirm approval</button>
+      </div>
+    </section>
+
+    <div v-if="approved" role="status" class="alert alert-ok done">
+      <span><strong>Approved and locked.</strong> The filled questionnaire and its audit log are ready.</span>
+      <span class="links">
+        <a :href="api.exportCsvUrl(kase.id)">Download CSV</a>
+        <a :href="api.exportUrl(kase.id)" target="_blank" rel="noopener noreferrer">JSON with sources</a>
+      </span>
     </div>
 
     <div class="columns">
-      <section class="card viewer" aria-label="Source documents">
-        <h2>Source documents</h2>
-        <div class="tabs">
-          <button
-            v-for="d in kase.documents" :key="d.name"
-            :class="['tab', { active: d.name === activeDoc }]" :aria-pressed="d.name === activeDoc"
-            @click="activeDoc = d.name"
-          >{{ DOC_LABEL[d.doc_type] || d.name }}</button>
-        </div>
-        <div class="page" v-if="doc">
-          <div class="page-head"><strong>{{ doc.name }}</strong><span class="muted small">{{ doc.lines.length }} lines</span></div>
-          <div v-for="l in doc.lines" :key="`${l.page}-${l.line}`" :class="['line', { hit: isSourceLine(l) }]">
-            <span class="line-no">{{ l.line }}</span><span class="mono">{{ l.text }}</span>
+      <div class="side stack">
+        <section class="card viewer" aria-label="Source documents">
+          <h2 class="title">Source documents</h2>
+          <div class="seg" role="group" aria-label="Documents">
+            <button v-for="d in kase.documents" :key="d.name" :aria-pressed="String(d.name === activeDoc)" @click="activeDoc = d.name">
+              {{ DOC_LABEL[d.doc_type] || d.name }}
+            </button>
           </div>
-        </div>
-        <p class="muted small">{{ viewerNote }}</p>
-      </section>
+          <div v-if="doc" class="page">
+            <div class="page-head"><span class="doc-title">{{ doc.name }}</span><span class="muted small">{{ doc.lines.length }} lines</span></div>
+            <div v-for="l in doc.lines" :key="`${l.page}-${l.line}`" :class="['line', { hit: isSourceLine(l) }]">
+              <span class="line-no">{{ l.line }}</span><span class="line-text">{{ l.text }}</span>
+            </div>
+          </div>
+          <p class="muted small">{{ viewerNote }}</p>
+        </section>
+
+        <section class="card activity" aria-label="Activity">
+          <div class="row-between"><h2 class="title">Activity</h2><span class="muted small">Audit log, newest first</span></div>
+          <ol>
+            <li v-for="(e, i) in activity" :key="i"><span class="mono muted">{{ e.t }}</span><span><strong>{{ e.who }}</strong> {{ e.what }}</span></li>
+          </ol>
+        </section>
+      </div>
 
       <section class="form" aria-label="Questionnaire">
-        <div v-for="s in sections" :key="s.name" class="group">
-          <h2 class="group-title">{{ s.name }}</h2>
-          <div v-for="f in s.fields" :key="f.id" :class="['row', { selected: f.id === selectedId }]">
-            <div class="row-main">
-              <label :for="`f-${f.id}`">{{ f.label }}</label>
-              <input
-                :id="`f-${f.id}`" :value="f.value" :placeholder="f.placeholder || ''" :readonly="approved"
-                @focus="select(f)" @change="onEdit(f, $event)"
-              />
-              <span :class="['badge', 'status', `badge-${f.status}`]">{{ f.status }}</span>
-            </div>
-            <div class="meta">
-              <span>{{ sourceText(f) }}</span>
-              <span v-if="f.source">{{ Math.round(f.confidence * 100) }}% confidence · {{ f.method }}</span>
-            </div>
-            <div v-if="f.status === 'flagged' && f.note" class="note">
-              <span>{{ f.note }}</span>
-              <button class="btn check" @click="onCheck(f)">Mark as checked</button>
+        <div class="row-between">
+          <div class="seg view-switch" role="group" aria-label="View">
+            <button :aria-pressed="String(view === 'fields')" @click="view = 'fields'">Fields</button>
+            <button :aria-pressed="String(view === 'preview')" @click="view = 'preview'">Form preview</button>
+          </div>
+          <span class="muted small">{{ listNote }}</span>
+        </div>
+
+        <template v-if="view === 'fields'">
+          <div v-for="s in sections" :key="s.name" class="group">
+            <h2 class="eyebrow">{{ s.name }}</h2>
+            <div v-for="f in s.fields" :key="f.id" :class="['row', { selected: f.id === selectedId }]">
+              <div class="row-main">
+                <label :for="`f-${f.id}`">{{ f.label }}</label>
+                <input
+                  :id="`f-${f.id}`" class="input" :value="drafts[f.id] ?? f.value" :placeholder="f.placeholder || ''" :readonly="approved"
+                  :maxlength="f.max_length || 300" autocomplete="off" spellcheck="false"
+                  :aria-invalid="String(!!fieldErrors[f.id])" :aria-describedby="fieldErrors[f.id] ? `e-${f.id}` : undefined"
+                  @focus="select(f)" @change="onEdit(f, $event)"
+                />
+                <span :class="['badge', `badge-${f.status}`]">{{ STATUS_LABEL[f.status] }}</span>
+              </div>
+              <p v-if="fieldErrors[f.id]" :id="`e-${f.id}`" class="field-error">{{ fieldErrors[f.id] }}</p>
+              <div class="meta-line">
+                <span>{{ sourceText(f) }}</span>
+                <span v-if="f.source">{{ Math.round(f.confidence * 100) }}% confidence</span>
+              </div>
+              <div v-if="f.status === 'flagged' && f.note" class="note">
+                <span>{{ f.note }}</span>
+                <button class="btn" @click="onCheck(f)">Value is correct</button>
+              </div>
             </div>
           </div>
-        </div>
+          <p v-if="filter === 'open' && !counts.open" class="empty">Nothing needs attention. Check the form preview, then approve.</p>
+        </template>
+
+        <article v-else class="card preview" aria-label="Questionnaire preview">
+          <header class="preview-head">
+            <div><p class="eyebrow">KYC questionnaire · private customer</p><p class="preview-title">Know your customer</p></div>
+            <p class="muted small right">Case {{ kase.id }}<br />{{ approved ? 'Approved' : `Draft, ${counts.open} open` }}</p>
+          </header>
+          <div v-for="s in sections" :key="s.name" class="preview-group">
+            <h3>{{ s.name }}</h3>
+            <div v-for="f in s.all" :key="f.id" class="preview-row">
+              <span class="muted">{{ f.label }}</span>
+              <span :class="f.value ? 'filled' : 'open'">{{ f.value || 'Open' }}</span>
+            </div>
+          </div>
+          <p class="muted small">Every value links to its source in the audit log. Edits stay possible until the case is approved.</p>
+        </article>
       </section>
     </div>
   </main>
-  <main v-else class="wrap"><p :class="error ? 'error' : 'muted'">{{ error || 'Loading case…' }}</p></main>
+  <main v-else class="wrap"><p :class="error ? 'alert alert-error' : 'muted'">{{ error || 'Loading case…' }}</p></main>
 </template>
 
 <style scoped>
-.review { display: flex; flex-direction: column; gap: 20px; }
-.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.head p { margin: 6px 0 0; font-size: 14px; }
-.title-row { display: flex; align-items: center; gap: 12px; }
-h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
-h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.small { font-size: 13px; margin: 0; }
-.error { background: #fde8e8; color: #9b1c1c; padding: 10px 14px; border-radius: 8px; margin: 0; }
-.progress { padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.progress-main { flex: 1 1 280px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.progress p { flex: 1 1 260px; }
-.bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
-.bar div { height: 100%; background: var(--accent); border-radius: 999px; }
-.approved { background: #e3f4ec; border: 1px solid #a7d7bc; color: #14532d; border-radius: 12px; padding: 14px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 14px; }
-.approved a { color: #14532d; font-weight: 600; }
-.columns { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.viewer { flex: 1 1 420px; min-width: 0; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-.tab { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--field-line); background: #fff; font: inherit; font-size: 13px; cursor: pointer; }
-.tab.active { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
-.page { border: 1px solid var(--line); border-radius: 8px; background: #fcfcfd; padding: 16px; display: flex; flex-direction: column; gap: 2px; }
-.page-head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 14px; }
-.line { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 6px 8px; border-radius: 6px; }
-.line.hit { background: #fff4cc; box-shadow: inset 0 0 0 2px #d97706; }
-.line-no { font-size: 11px; color: #6b7280; text-align: right; padding-top: 2px; }
-.form { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
-.group { display: flex; flex-direction: column; gap: 8px; }
-.group-title { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
-.row { padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
-.row.selected { padding: 11px 15px; border: 2px solid var(--accent); background: var(--accent-soft); }
-.row-main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.row-main label { flex: 0 0 172px; font-size: 13px; font-weight: 600; }
-.row-main input { flex: 1 1 220px; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; font-size: 14px; }
-.status { min-width: 72px; text-transform: capitalize; }
-.meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 12px; color: var(--muted); }
-.note { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; background: #fff8e6; border-radius: 8px; padding: 8px 12px; font-size: 13px; color: #78350f; }
-.check { border-color: #b45309; color: #92400e; font-size: 13px; }
+.small { font-size: var(--text-sm); }
+.right { text-align: right; }
+.row-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5) var(--space-8); }
+.head-text { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.crumbs { display: flex; gap: var(--space-2); font-size: var(--text-sm); color: var(--muted); }
+.crumbs a { color: var(--muted); }
+.meta { font-size: var(--text-md); }
+
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); }
+.dot { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600; box-sizing: border-box; border: 1px solid var(--field-line); background: var(--surface); }
+.steps .done { color: var(--ink); }
+.steps .done .dot { background: var(--ink); border-color: var(--ink); color: #fff; }
+.steps .current { color: var(--ink); font-weight: 600; }
+.steps .current .dot { background: var(--brand); border-color: var(--brand); color: #fff; }
+.step-line { width: 28px; height: 1px; background: var(--field-line); }
+
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); padding: var(--space-5) var(--space-6); }
+.progress { flex: 1 1 240px; display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--text-md); min-width: 0; }
+.big { font-size: var(--text-2xl); font-weight: 600; }
+.bar { height: 6px; border-radius: var(--radius-pill); background: var(--line-soft); overflow: hidden; }
+.bar div { height: 100%; background: var(--brand); border-radius: var(--radius-pill); }
+.chips, .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); border-color: var(--ink); }
+.confirm p + p { margin-top: var(--space-1); font-size: var(--text-md); }
+.done { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-radius: var(--radius-lg); }
+.links { display: flex; gap: var(--space-5); }
+.done a { color: var(--ok-ink); font-weight: 600; }
+
+.columns { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
+.side { flex: 1 1 400px; min-width: 0; }
+.viewer, .activity { display: flex; flex-direction: column; gap: var(--space-4); }
+.page { border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface-2); padding: var(--space-5); display: flex; flex-direction: column; gap: 2px; }
+.page-head { display: flex; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); margin-bottom: var(--space-2); border-bottom: 1px solid var(--line-soft); }
+.doc-title { font-family: var(--font-serif); font-size: var(--text-lg); font-weight: 600; }
+.line { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.line.hit { background: var(--flag-bg); box-shadow: inset 0 0 0 1.5px var(--flag-line); }
+.line-no { font-size: 11px; color: var(--placeholder); text-align: right; padding-top: 2px; }
+.line-text { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.activity ol { list-style: none; margin: 0; padding: 0; }
+.activity li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--chip); font-size: var(--text-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.activity strong { color: var(--ink); font-weight: 600; }
+
+.form { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-5); }
+.view-switch { background: var(--line); }
+.group { display: flex; flex-direction: column; gap: var(--space-2); }
+.group .eyebrow { margin-bottom: var(--space-1); }
+.row { padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-sm); }
+.row.selected { border: 2px solid var(--ink); padding: calc(var(--space-4) - 1px) calc(var(--space-5) - 1px); box-shadow: var(--shadow-md); }
+.row-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.row-main label { flex: 0 0 176px; font-size: var(--text-sm); font-weight: 600; }
+.row-main .input { flex: 1 1 220px; }
+.field-error { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--error-ink); }
+.meta-line { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted); }
+.note { margin-top: var(--space-3); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); background: var(--flag-note); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); font-size: var(--text-sm); color: var(--flag-note-ink); }
+.note span { flex: 1 1 280px; }
+.note .btn { font-size: var(--text-sm); border-color: var(--ink); }
+.empty { padding: var(--space-8); text-align: center; background: var(--surface); border: 1px dashed var(--field-line); border-radius: var(--radius-lg); font-size: var(--text-md); color: var(--ink-2); }
+
+.preview { padding: var(--space-8) var(--space-10); display: flex; flex-direction: column; gap: var(--space-6); }
+.preview-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-4); border-bottom: 2px solid var(--ink); }
+.preview-title { font-family: var(--font-serif); font-size: 22px; font-weight: 600; margin-top: var(--space-1); }
+.preview-group h3 { font-size: var(--text-sm); font-weight: 600; margin-bottom: var(--space-2); }
+.preview-row { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--line-soft); font-size: var(--text-md); overflow-wrap: anywhere; }
+.filled { font-weight: 500; }
+.open { color: var(--flag-ink); font-style: italic; }
+
+@media (max-width: 640px) {
+  .wrap { padding: var(--space-5); }
+  .row-main label { flex-basis: 100%; }
+  .preview { padding: var(--space-6); }
+}
 </style>
