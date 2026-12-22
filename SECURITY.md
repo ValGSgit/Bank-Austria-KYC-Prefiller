@@ -6,11 +6,46 @@ This prototype is built to handle KYC documents, so it treats every upload and e
 
 Open a GitHub issue **without** sensitive details and ask for a contact, or email the maintainer through the address on the GitHub profile. Never attach real customer documents.
 
-## Data
+## What protects the data
 
-- Only synthetic data lives in this repository. `.gitignore` blocks `uploads/` and `real-data/`.
-- Uploaded files are written to a temporary folder for reading and deleted as soon as the pipeline finishes. Cases are kept in memory only.
-- API responses carry `Cache-Control: no-store`, so customer data is not cached by browsers or proxies.
+Every library used here is public, and anyone can read this code. Neither is a weakness, as long as nothing depends on them being secret. The protection is the **master key**, which belongs to the bank and is never in this repository.
+
+- **Encryption at rest.** Cases, page images, users and stored model answers are encrypted record by record with AES-256-GCM. The database file shows case numbers and record counts, nothing else.
+- **Bound to one installation.** Working keys are derived (HKDF) from the master key and `KYC_DEPLOYMENT`. The same software elsewhere, or a copy with another key, cannot open or fake the data.
+- **Bound to one place.** Each record's table and id are authenticated, so records cannot be swapped or altered unnoticed.
+- **Audit chain.** Every audit entry carries an HMAC over itself and the entry before it. Changing, removing or reordering entries stops the case from opening.
+- **Limits of this.** Whoever holds the running server and its key can read the data. Restoring an old copy of the whole database is not detected. Keys cannot be rotated yet.
+
+Demo mode keeps everything in memory under a random key and is for sample documents only. API responses carry `Cache-Control: no-store`. `.gitignore` blocks databases, keys, `uploads/` and `real-data/`.
+
+## Opening documents
+
+PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader.py`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input. The process runs under the same account, so for production it should also get its own container without network access.
+
+- **Hidden text.** A PDF can store other text than it shows. Every page is also read from its picture; a value the picture does not show is flagged.
+- **Images.** Only PNG and JPEG decoders are enabled; very large images are refused before they are unpacked.
+
+## Sign-in (pilot mode)
+
+- Argon2id password hashes, at least 12 characters, stored encrypted.
+- Random session tokens in `HttpOnly`, `Secure`, `SameSite=Strict` cookies; ended by sign-out, 30 minutes idle, 8 hours, or a restart.
+- Five wrong attempts lock a name for 15 minutes. Unknown names behave the same. The downside: someone inside the network can lock out a colleague.
+- Requests that change something need a header other websites cannot send.
+- Every route needs a session; a test walks all routes to make sure.
+
+This is for a pilot with a few people. Production should use the bank's own single sign-on.
+
+## Language model (off by default)
+
+- Only a server on the same machine, or an HTTPS host the bank listed, is accepted. No proxies, no redirects.
+- The model can only point at words that stand on a line of the document, letter for letter. Instructions hidden in a document can therefore at worst make it point at the wrong line, and a person checks every one of its suggestions.
+- Its first answer for a document is stored (encrypted) and reused, so results do not change between runs.
+
+## Dependencies
+
+`requirements.txt` and `package-lock.json` pin every package with its hash; CI refuses anything else and checks for known vulnerabilities on each push.
+
+Known exception: CVE-2026-137940 (Pillow, no fix released on 22 Dec 2026) crashes a program that divides pixels with ImageMath on a crafted TIFF. This app uses no ImageMath, accepts no TIFF, and opens images in the separate process.
 
 ## Uploads
 
@@ -24,8 +59,8 @@ Implemented in `backend/app/uploads.py`, mirrored for instant feedback in `front
 | Empty | Files with no content are refused | 422 |
 | Type | Decided by the file's signature (first bytes), never by the browser's content type | 415 |
 | Extension | Must agree with the signature (a PDF must end in `.pdf`) | 415 |
-| Accepted | PDF; UTF-8 plain text (samples). PNG and JPEG are recognised but refused until an approved OCR exists | 415 |
-| PDF integrity | Must open; encrypted PDFs and PDFs over `KYC_MAX_PDF_PAGES` (30) pages are refused, and so are PDFs without any text (scans) | 422 |
+| Accepted | PDF, JPEG, PNG; UTF-8 plain text (samples) | 415 |
+| Readable | Must open. Refused with a reason: encrypted, more than `KYC_MAX_PDF_PAGES` (30) pages, image with a long side under 900 pixels or more than 60 million pixels in total, no readable text | 422 |
 | File name | Base name only (no folders), Unicode NFC, control and direction-override characters removed, unsafe characters replaced, at most 80 characters, duplicates renamed | — |
 | Text volume | At most `KYC_MAX_TEXT_CHARS` read per document, 500 characters per line, control characters removed | — |
 | Customer type | Must be one of the configured types | 422 |
@@ -54,9 +89,9 @@ Implemented in `backend/app/inputs.py`; formats are set per field in `backend/ap
 
 ## Not done yet (required before real data)
 
-- Sign-in and roles; today every action is logged as "Sample User".
-- Persistent, encrypted storage with retention rules; today cases live in memory.
-- Malware scanning of uploads with the bank's scanner.
-- Rate limiting per user.
-- Running inside the bank's network with TLS, behind its gateway.
-- A review of the LLM layer's data flow once a service is approved.
+- The bank's single sign-on and roles.
+- Malware scanning with the bank's scanner.
+- The reader in its own container without network access.
+- Retention and deletion rules, backups, and key rotation.
+- Rate limiting at the gateway; HTTPS in front of the API.
+- A penetration test and the bank's own security review.

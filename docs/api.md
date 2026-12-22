@@ -2,14 +2,20 @@
 
 Base path `/api`. JSON in and out unless stated. Interactive docs run at `http://localhost:8000/docs`.
 
+Requests that change something need the header `X-KYC: 1`. In pilot mode every route except `POST` and `DELETE /session` answers 401 without a session.
+
 Errors answer `{"detail": "message"}` or `{"detail": {"message": "...", ...}}`. Validation of request shape answers 422 with FastAPI's standard list.
 
 | Method and path | Purpose | Success | Errors |
 | --- | --- | --- | --- |
+| `GET /session` | Who is signed in, and the mode | 200 | 401 |
+| `POST /session` | Sign in (`{"user", "password"}`); sets the cookie | 200 | 401 · 429 locked · 404 in demo mode |
+| `DELETE /session` | Sign out | 200 | — |
 | `GET /limits` | Upload limits and customer types, for the frontend's checks | 200 | — |
 | `GET /cases` | Case list with flagged and missing counts | 200 | — |
-| `POST /cases` | Create a case from documents (multipart: `files`, `customer_type`) | 201, the case | 413 too large · 415 wrong type · 422 empty, damaged, encrypted, scanned, too many files or pages, unknown customer type |
+| `POST /cases` | Create a case from documents (multipart: `files`, `customer_type`) | 201, the case | 413 too large · 415 wrong type · 422 empty, damaged, encrypted, unreadable, too many files or pages, unknown customer type |
 | `GET /cases/{id}` | Case with documents, fields and audit log | 200 | 404 · 422 malformed id |
+| `GET /cases/{id}/documents/{n}/pages/{p}` | Page image as the service read it (document from 0, page from 1) | 200 JPEG | 404 |
 | `PATCH /cases/{id}/fields/{field}` | `{"value": "..."}` edits a value; `{"checked": true}` confirms a flagged one | 200, the case | 404 · 409 case approved · 422 value rejected (`detail.message`, `detail.field`) |
 | `POST /cases/{id}/approve` | Lock the case | 200, the case | 409 open fields (`detail.fields`) or already approved |
 | `GET /cases/{id}/export.docx` | Filled questionnaire as an editable Word file | 200 Word file | 409 not approved |

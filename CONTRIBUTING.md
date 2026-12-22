@@ -20,6 +20,8 @@
 
 ## Changing extraction rules
 
+Measure before and after with `python -m scripts.measure_scans 25`. No wrong value may go unflagged.
+
 Rules live in `backend/app/pipeline/extract.py`. When a rule changes the output for a sample case, update `backend/tests/golden/<case>.json` in the same commit and say in the message which fields changed and why.
 
 ## Changing the questionnaire
