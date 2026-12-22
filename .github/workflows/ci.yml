@@ -1,0 +1,54 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch yet.
+      - name: Checkout (SHA-256 repository)
+        working-directory: .
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install OCR and a font with all European letters
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q fonts-dejavu-core tesseract-ocr tesseract-ocr-deu tesseract-ocr-ces tesseract-ocr-hrv tesseract-ocr-pol tesseract-ocr-fra tesseract-ocr-spa tesseract-ocr-tur
+      - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
+      # CVE-2026-137940 is in ImageMath with TIFF images. This app uses neither (see SECURITY.md). Remove once Pillow has a fix.
+      - run: pipx run pip-audit -r requirements.txt --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+      - run: pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch yet.
+      - name: Checkout (SHA-256 repository)
+        working-directory: .
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build

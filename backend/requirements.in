@@ -1,0 +1,13 @@
+# What the application uses directly. requirements.txt pins these and everything below them, with hashes:
+#   pip-compile --generate-hashes --strip-extras requirements.in
+fastapi
+uvicorn
+pydantic
+python-multipart
+httpx
+pypdfium2
+pillow
+numpy
+python-docx
+cryptography
+argon2-cffi

@@ -1,0 +1,4 @@
+# Tests, sample documents and measurements only.
+-c requirements.txt
+pytest
+reportlab

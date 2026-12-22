@@ -1,0 +1,155 @@
+/*
+ * Design tokens. Components use these variables only, so spacing, type and
+ * colour stay consistent. Brand red is for primary actions, progress and the
+ * current step; status colours never use it, so red never reads as an error.
+ */
+:root {
+  /* spacing: 4-point scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* radius */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* type */
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 15px;
+  --text-xl: 17px;
+  --text-2xl: 24px;
+  --text-display: 36px;
+
+  /* brand */
+  --brand: #e30613;
+  --brand-hover: #c10510;
+  --brand-ink: #b0040f;
+
+  /* neutrals */
+  --ink: #1c1c1e;
+  --ink-2: #3f3f3c;
+  --muted: #5c5c58;
+  --placeholder: #6e6e6a;
+  --ground: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #fbfaf8;
+  --chip: #f1f0ec;
+  --line: #e6e5e0;
+  --line-soft: #ecebe6;
+  --field-line: #d6d5cf;
+  --header: #1c1c1e;
+  --header-ink: #d9d9d4;
+  --header-muted: #b9b9b4;
+
+  /* status */
+  --flag-bg: #fff1cc;
+  --flag-ink: #7a4a00;
+  --flag-note: #fff7e3;
+  --flag-note-ink: #6b4200;
+  --flag-line: #c98a00;
+  --missing-bg: #e8edf5;
+  --missing-ink: #24466f;
+  --ok-bg: #e6f2ea;
+  --ok-ink: #1b5532;
+  --ok-line: #b8d8c2;
+  --error-bg: #fbeaea;
+  --error-ink: #8e1b1b;
+
+  --shadow-sm: 0 1px 2px rgba(28, 28, 30, 0.04);
+  --shadow-md: 0 4px 16px rgba(28, 28, 30, 0.08);
+
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+body { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--brand-ink); }
+a:hover { color: #7f030b; }
+button, input, select { font: inherit; }
+input::placeholder { color: var(--placeholder); }
+input:focus, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+button:focus-visible, a:focus-visible, label:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.wrap { max-width: 1360px; margin: 0 auto; padding: var(--space-8); box-sizing: border-box; }
+.stack { display: flex; flex-direction: column; gap: var(--space-6); }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: var(--text-xs); }
+.eyebrow { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.display { font-family: var(--font-serif); font-size: var(--text-display); font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
+.title { font-size: var(--text-lg); font-weight: 600; }
+
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
+  padding: var(--space-6); box-shadow: var(--shadow-sm); box-sizing: border-box;
+}
+
+/* buttons: one height, one horizontal padding */
+.btn {
+  min-height: 44px; padding: 0 var(--space-5); border-radius: var(--radius-md);
+  font-size: var(--text-md); font-weight: 600; cursor: pointer; white-space: nowrap;
+  border: 1px solid var(--field-line); background: var(--surface); color: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  text-decoration: none; box-sizing: border-box;
+}
+.btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); color: #fff; }
+.btn-dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn-quiet { border-color: var(--line); background: var(--ground); color: var(--placeholder); cursor: default; }
+.btn-success { border-color: var(--ok-line); background: var(--ok-bg); color: var(--ok-ink); cursor: default; }
+.btn[aria-disabled='true'] { background: var(--line-soft); border-color: var(--line-soft); color: var(--placeholder); cursor: not-allowed; }
+
+/* segmented control */
+.seg { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--line-soft); border-radius: var(--radius-md); }
+.seg button {
+  flex: 1 1 0; min-height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-2); font-size: var(--text-sm); font-weight: 500; cursor: pointer;
+  white-space: nowrap;
+}
+.seg button[aria-pressed='true'] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(28, 28, 30, 0.12); }
+
+/* filter chips */
+.chip {
+  min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-pill); cursor: pointer;
+  border: 1px solid var(--field-line); background: var(--surface); color: var(--ink);
+  font-size: var(--text-sm); font-weight: 500; display: inline-flex; align-items: center; gap: var(--space-2);
+}
+.chip .count { font-size: var(--text-xs); font-weight: 600; padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--chip); color: var(--ink-2); }
+.chip[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.chip[aria-pressed='true'] .count { background: #3a3a3c; color: #fff; }
+
+/* status badges: one size for all */
+.badge {
+  display: inline-block; min-width: 84px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill);
+  font-size: var(--text-xs); font-weight: 600; text-align: center; box-sizing: border-box; border: 1px solid transparent;
+}
+.badge-auto { background: var(--chip); color: var(--ink-2); }
+.badge-flagged { background: var(--flag-bg); color: var(--flag-ink); }
+.badge-missing { background: var(--missing-bg); color: var(--missing-ink); }
+.badge-edited { background: var(--surface); color: var(--ink); border-color: var(--ink); }
+.badge-checked, .badge-approved { background: var(--ok-bg); color: var(--ok-ink); }
+
+.input {
+  height: 44px; padding: 0 var(--space-4); border: 1px solid var(--field-line); border-radius: var(--radius-md);
+  font-size: var(--text-md); color: var(--ink); background: var(--surface); box-sizing: border-box; min-width: 0;
+}
+.input[aria-invalid='true'] { border-color: var(--error-ink); }
+
+.alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--text-md); }
+.alert-error { background: var(--error-bg); color: var(--error-ink); }
+.alert-warn { background: var(--flag-bg); color: var(--flag-ink); }
+.alert-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-line); }
