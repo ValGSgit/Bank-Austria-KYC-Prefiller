@@ -1,18 +1,21 @@
 """Upload validation, input cleaning and response headers."""
 
+import io
 import json
 from pathlib import Path
 
-import pymupdf as fitz
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
+from reportlab.lib.pdfencrypt import StandardEncryption
+from reportlab.pdfgen.canvas import Canvas
 
 from app import settings
 from app.inputs import InvalidValue, clean_text, spreadsheet_safe, validate_field
 from app.main import app
 from app.uploads import safe_filename
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-KYC": "1"})
 PASSPORT = b"Reisepass / Passport\nName: DOE, JANE\nDate of birth: 01.01.1990\n"
 
 
@@ -22,13 +25,20 @@ def upload(*files, customer_type=None):
 
 
 def pdf_bytes(pages=1, text="Reisepass / Passport\nName: DOE, JANE", password=None):
-    doc = fitz.open()
+    out = io.BytesIO()
+    c = Canvas(out, encrypt=StandardEncryption(password, strength=128) if password else None)
     for _ in range(pages):
-        doc.new_page().insert_text((72, 72), text)
-    kwargs = {"encryption": fitz.PDF_ENCRYPT_AES_256, "user_pw": password, "owner_pw": password} if password else {}
-    data = doc.tobytes(**kwargs)
-    doc.close()
-    return data
+        for i, line in enumerate(text.splitlines()):
+            c.drawString(72, 700 - 20 * i, line)
+        c.showPage()
+    c.save()
+    return out.getvalue()
+
+
+def image_bytes(size, kind="PNG"):
+    out = io.BytesIO()
+    Image.new("L", size, 255).save(out, kind)
+    return out.getvalue()
 
 
 # --- uploads ---------------------------------------------------------------
@@ -49,9 +59,18 @@ def test_extension_must_match_content():
     assert r.status_code == 415 and "extension" in r.json()["detail"]["message"]
 
 
-def test_images_are_refused_until_ocr_exists():
-    r = upload(("scan.png", b"\x89PNG\r\n\x1a\n" + b"0" * 100, "image/png"))
-    assert r.status_code == 415 and "OCR" in r.json()["detail"]["message"]
+def test_images_that_cannot_be_read_are_refused_with_a_reason():
+    def reason(data):
+        r = upload(("scan.png", data, "image/png"))
+        assert r.status_code == 422
+        return r.json()["detail"]["message"]
+    assert "damaged" in reason(b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+    assert "too small" in reason(image_bytes((300, 200)))
+    assert "no readable text" in reason(image_bytes((1240, 1754)))
+
+
+def test_image_bomb_is_refused():
+    assert "too large an image" in upload(("bomb.png", image_bytes((12_000, 12_000)), "image/png")).json()["detail"]["message"]
 
 
 def test_empty_file_is_refused():
@@ -77,11 +96,6 @@ def test_damaged_pdf():
 def test_encrypted_pdf():
     r = upload(("locked.pdf", pdf_bytes(password="secret"), "application/pdf"))
     assert r.status_code == 422 and "password" in r.json()["detail"]["message"]
-
-
-def test_scanned_pdf_is_refused_instead_of_giving_an_empty_case():
-    r = upload(("scan.pdf", pdf_bytes(text=""), "application/pdf"))
-    assert r.status_code == 422 and "OCR" in r.json()["detail"]["message"]
 
 
 def test_too_many_pdf_pages(monkeypatch):

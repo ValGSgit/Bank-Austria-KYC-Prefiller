@@ -1,0 +1,178 @@
+"""Scans, machine-readable zones, and the isolation of the reader process."""
+
+import io
+import subprocess
+from datetime import date
+
+import pytest
+from reportlab.pdfgen.canvas import Canvas
+
+from app import settings
+from app.pipeline import read, run_pipeline
+from app.pipeline.mrz import name_key, read_zone
+from app.pipeline.read import DocumentUnreadable, Line, read_documents
+from scripts.make_samples import form_pdf, scan, zone
+
+TODAY = date(2026, 12, 22)
+PASSPORT = ["Reisepass / Passport", "Name: HUBER, ANNA MARIA", "Date of birth: 14.03.1991", "Passport no.: P4821937", "Date of expiry: 02.09.2031"]
+ZONE = zone("HUBER", "ANNA MARIA", "P4821937", "14.03.1991", "02.09.2031")
+
+
+def save(tmp_path, name, data):
+    path = tmp_path / name
+    path.write_bytes(data)
+    return path
+
+
+def fields(*paths):
+    return {f.id: f for f in run_pipeline(list(paths), today=TODAY).fields}
+
+
+def lines(texts):
+    return [Line("p.pdf", "passport", 1, n, t) for n, t in enumerate(texts, 1)]
+
+
+# --- machine-readable zone ---
+
+def test_icao_specimen():
+    """The specimen printed in ICAO Doc 9303."""
+    z = read_zone(lines(["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408122F1204159ZE184226B<<<<<10"]))
+    assert {k: v[0] for k, v in z.items()} == {
+        "full_name": "Anna Maria Eriksson", "id_number": "L898902C3", "dob": "12.08.1974", "id_expiry": "15.04.2012"}
+
+
+def test_id_card_specimen():
+    z = read_zone(lines(["I<UTOD231458907<<<<<<<<<<<<<<<", "7408122F1204159UTO<<<<<<<<<<<6", "ERIKSSON<<ANNA<MARIA<<<<<<<<<<"]))
+    assert z["id_number"][0] == "D23145890" and z["dob"][0] == "12.08.1974" and z["full_name"][0] == "Anna Maria Eriksson"
+
+
+def test_a_wrong_digit_in_the_zone_is_noticed():
+    broken = [ZONE[0], ZONE[1].replace("P4821937", "P4821987")]
+    assert "id_number" not in read_zone(lines(broken))
+
+
+def test_one_lucky_check_digit_is_not_proof(tmp_path, monkeypatch):
+    """Garbage can fit one digit by chance. It must not replace what the page prints."""
+    from app import pipeline
+    real = pipeline.read_zone
+    monkeypatch.setattr(pipeline, "read_zone", lambda ls: {**{k: v for k, v in real(ls).items() if k == "full_name"}, "id_number": ("UIBABISL", ls[-1])})
+    f = fields(save(tmp_path, "p.jpg", scan(form_pdf(PASSPORT, ZONE), seed=2)))["id_number"]
+    assert f.value == "P4821937" and f.status.value == "flagged"
+
+
+def test_letter_read_as_digit_is_settled_by_the_check_digit():
+    z = zone("HUBER", "ANNA", "Z6330583", "14.03.1991", "02.09.2031")
+    assert read_zone(lines([z[0], "2" + z[1][1:]]))["id_number"][0] == "Z6330583"
+
+
+def test_names_compare_in_zone_spelling():
+    assert name_key("Jörg Müller-Lüdenscheidt") == name_key("LUEDENSCHEIDT MUELLER JOERG")
+    assert name_key("Šárka Płatek") == name_key("PLATEK SARKA")
+
+
+# --- scans ---
+
+def test_scan_without_a_second_source_is_never_filled_silently(tmp_path):
+    p = save(tmp_path, "p.jpg", scan(form_pdf(PASSPORT), seed=1))
+    f = fields(p)
+    assert f["id_number"].value == "P4821937"
+    assert f["id_number"].status.value == "flagged" and "second source" in f["id_number"].note
+
+
+def test_zone_confirms_and_contradicts(tmp_path):
+    good = fields(save(tmp_path, "a.jpg", scan(form_pdf(PASSPORT, ZONE), seed=2)))["id_number"]
+    assert good.status.value == "auto"
+    forged = [l.replace("P4821937", "P4821987") for l in PASSPORT]
+    f = fields(save(tmp_path, "b.jpg", scan(form_pdf(forged, ZONE), seed=3)))["id_number"]
+    assert f.status.value == "flagged"
+    assert "P4821937" in f.value + f.note and "P4821987" in f.value + f.note  # staff see both numbers
+
+
+def test_sideways_scan_is_turned(tmp_path):
+    from PIL import Image
+    image = Image.open(io.BytesIO(scan(form_pdf(PASSPORT, ZONE), seed=4))).rotate(90, expand=True)
+    out = io.BytesIO()
+    image.save(out, "JPEG", quality=80)
+    assert fields(save(tmp_path, "p.jpg", out.getvalue()))["id_number"].value == "P4821937"
+
+
+def test_lost_accent_in_a_name_is_flagged(tmp_path):
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    pdfmetrics.registerFont(TTFont("DejaVuSans", "DejaVuSans.ttf"))
+    pdf = form_pdf(["Meldebestätigung", "Name: Huber, François", "Geburtsdatum: 14.03.1991"], font="DejaVuSans")
+    f = fields(save(tmp_path, "m.jpg", scan(pdf, seed=5)))["full_name"]
+    assert f.status.value == "flagged"
+
+
+def test_page_position_and_image_are_kept(tmp_path):
+    result = run_pipeline([save(tmp_path, "p.pdf", form_pdf(PASSPORT))], today=TODAY)
+    x0, y0, x1, y1 = next(f for f in result.fields if f.id == "dob").source.box
+    assert 0 < x0 < x1 < 1 and 0.1 < y0 < y1 < 0.25
+    assert result.images[(0, 1)].startswith(b"\xff\xd8\xff")
+
+
+# --- hostile and broken files ---
+
+def test_hidden_text_in_a_pdf_is_flagged(tmp_path):
+    """The file's text says one number, the page shows another."""
+    out = io.BytesIO()
+    c = Canvas(out)
+    c.drawString(72, 700, "Reisepass / Passport")
+    c.drawString(72, 660, "Passport no.: P1111111")
+    t = c.beginText(72, 620)
+    t.setTextRenderMode(3)  # invisible
+    t.textLine("Date of expiry: 02.09.2031")
+    c.drawText(t)
+    c.save()
+    f = fields(save(tmp_path, "p.pdf", out.getvalue()))
+    assert "differs from what the page shows" in f["id_expiry"].note
+    assert f["id_number"].status.value == "auto"
+
+
+def test_the_broken_file_is_named(tmp_path):
+    good, bad = save(tmp_path, "good.pdf", form_pdf(PASSPORT)), save(tmp_path, "bad.pdf", b"%PDF-1.7 nonsense")
+    with pytest.raises(DocumentUnreadable, match="bad.pdf"):
+        read_documents([good, bad])
+
+
+def test_two_documents_in_one_file(tmp_path):
+    import pypdfium2 as pdfium
+    both = pdfium.PdfDocument.new()
+    for part in (form_pdf(PASSPORT), form_pdf(["Meldebestätigung", "Reisedokument: Reisepass", "Adresse: Ring 1, 1010 Wien"])):
+        both.import_pages(pdfium.PdfDocument(part))
+    out = io.BytesIO()
+    both.save(out)
+    f = fields(save(tmp_path, "all.pdf", out.getvalue()))
+    assert f["id_number"].value == "P4821937" and f["address"].value == "Ring 1, 1010 Wien"
+
+
+def test_reader_gets_no_secrets_and_stops_in_time(tmp_path, monkeypatch):
+    seen = {}
+
+    class Hanging:
+        pid, returncode = 2**22 + 1, None
+
+        def __init__(self, command, env, **_):
+            seen.update(env)
+
+        def communicate(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("reader", timeout)
+
+        def kill(self):
+            seen["killed"] = "yes"
+
+    monkeypatch.setenv("KYC_DATABASE", "secret-place")
+    monkeypatch.setattr(read.subprocess, "Popen", Hanging)
+    monkeypatch.setattr(read.os, "killpg", lambda *_: None)
+    with pytest.raises(DocumentUnreadable, match="too long"):
+        read_documents([save(tmp_path, "p.pdf", form_pdf(PASSPORT))])
+    assert seen["killed"] and not [k for k in seen if k.startswith("KYC")]
+
+
+def test_reader_output_is_not_trusted(tmp_path, monkeypatch):
+    path = save(tmp_path, "p.pdf", form_pdf(PASSPORT))
+    monkeypatch.setattr(settings, "OCR_LANGUAGE", "no-such-language")  # Tesseract fails, the process ends with an error
+    with pytest.raises(DocumentUnreadable, match="could not be read"):
+        read_documents([path])

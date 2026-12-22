@@ -1,49 +1,61 @@
 """REST API for the KYC pre-filling MVP.
 
 Run: uvicorn app.main:app --reload  (from backend/)
-Docs: http://localhost:8000/docs
+Docs: http://localhost:8000/docs (demo mode only)
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import logging
 import tempfile
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Path as PathParam, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Path as PathParam, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import settings
+from . import auth, settings
+from .crypto import Tampered
 from .export_docx import case_values, fill_template
 from .inputs import InvalidValue, spreadsheet_safe, validate_field
 from .limits import BodyLimit
 from .models import AuditEntry, Case, FieldRecord, Status
 from .pipeline import document_warnings, load_questionnaire, run_pipeline
 from .pipeline.check import value_notes
-from .store import CaseStore
+from .pipeline.llm import LocalLLM
+from .pipeline.read import DocumentUnreadable
+from .store import open_store
 from .uploads import UploadRejected, validate_uploads
 
+log = logging.getLogger(__name__)
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
-ACTOR = "Sample User"  # replaced by the bank's sign-in later
+QUESTIONNAIRE = "private_customer_v1"
+SPECS = {f["id"]: f for f in load_questionnaire(QUESTIONNAIRE)}
+DEMO = settings.MODE == "demo"
 
-CaseId = Annotated[str, PathParam(pattern=r"^KYC-\d{4}$", description="Case id, e.g. KYC-0142")]
+CaseId = Annotated[str, PathParam(pattern=r"^KYC-\d{4,}$", max_length=20, description="Case id, e.g. KYC-0142")]
 FieldId = Annotated[str, PathParam(pattern=r"^[a-z_]{1,40}$")]
+User = Annotated[str, Depends(auth.current_user)]
+OWN_PAGE = [Depends(auth.require_own_page)]
 
-app = FastAPI(title="KYC Pre-fill API", version="0.3.0")
+app = FastAPI(
+    title="KYC Pre-fill API", version="0.4.0",
+    docs_url="/docs" if DEMO else None, redoc_url=None, openapi_url="/openapi.json" if DEMO else None,
+)
 app.add_middleware(BodyLimit)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Content-Type", "X-KYC"],
 )
-store = CaseStore()
-QUESTIONNAIRE = "private_customer_v1"
-SPECS = {f["id"]: f for f in load_questionnaire(QUESTIONNAIRE)}
+store = open_store()
+llm = LocalLLM(settings.LLM_URL, settings.LLM_MODEL, store.answer, store.remember, settings.LLM_HOSTS) if settings.LLM_URL else None
 
 
 @app.middleware("http")
@@ -65,23 +77,64 @@ async def upload_rejected(_: Request, exc: UploadRejected) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content={"detail": {"message": str(exc), "file": exc.filename}})
 
 
-def _new_case(case_id: str, customer_type: str, paths: list[Path]) -> Case:
-    docs, fields = run_pipeline(paths)
-    case = Case(id=case_id, customer_type=customer_type, documents=docs, fields=fields,
-                warnings=document_warnings(docs))
+@app.exception_handler(Tampered)
+async def tampered(_: Request, exc: Tampered) -> JSONResponse:
+    log.critical("Integrity check failed: %s", exc)
+    return JSONResponse(status_code=500, content={"detail": "This record failed its integrity check and was not opened."})
+
+
+# --- sign-in -------------------------------------------------------------------
+
+class Login(BaseModel):
+    user: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=200)
+
+
+@app.get("/api/session")
+def session(user: User) -> dict:
+    return {"user": user, "mode": settings.MODE}
+
+
+@app.post("/api/session", dependencies=OWN_PAGE)
+def sign_in(body: Login, response: Response) -> dict:
+    if settings.MODE == "demo":
+        raise HTTPException(404, "Not found")
+    user = body.user.strip()
+    token = auth.sessions.sign_in(user, body.password, store.password_hash(user))
+    if token is None:
+        raise HTTPException(401, "Name or password is wrong")
+    auth.set_cookie(response, token)
+    return {"user": user, "mode": settings.MODE}
+
+
+@app.delete("/api/session", dependencies=OWN_PAGE)
+def sign_out(request: Request, response: Response) -> dict:
+    auth.sessions.sign_out(request.cookies.get(auth.COOKIE, ""))
+    response.delete_cookie(auth.COOKIE, path="/api", secure=True, httponly=True, samesite="strict")
+    return {}
+
+
+# --- cases ---------------------------------------------------------------------
+
+def _new_case(customer_type: str, paths: list[Path], user: str) -> Case:
+    result = run_pipeline(paths, llm=llm)
+    docs, fields = result.documents, result.fields
+    case = Case(customer_type=customer_type, documents=docs, fields=fields, warnings=document_warnings(docs))
     filled = sum(1 for f in fields if f.value)
     flagged = sum(1 for f in fields if f.status == Status.FLAGGED)
+    if user:
+        case.audit.append(AuditEntry(actor=user, action="uploaded", new=", ".join(d.name for d in docs)))
     case.audit.append(AuditEntry(actor="Service", action="extracted",
                                  new=f"pre-filled {filled} of {len(fields)} fields from {len(docs)} document{'' if len(docs) == 1 else 's'}; {flagged} to check"))
-    return case
+    return store.add(case, result.images)
 
 
 def _seed() -> None:
-    paths = sorted((SAMPLES / "kyc-0142").glob("*.txt"))
-    store.put(_new_case("KYC-0142", settings.CUSTOMER_TYPES[0], paths))
+    _new_case(settings.CUSTOMER_TYPES[0], sorted((SAMPLES / "kyc-0142").glob("*.txt")), "")
 
 
-_seed()
+if DEMO:
+    _seed()
 
 
 class FieldUpdate(BaseModel):
@@ -89,28 +142,27 @@ class FieldUpdate(BaseModel):
     checked: bool | None = None
 
 
-def _case_or_404(case_id: str) -> Case:
-    case = store.get(case_id)
+def _found(case: Case | None) -> Case:
     if case is None:
         raise HTTPException(404, "Case not found")
     return case
 
 
 @app.get("/api/limits")
-def limits() -> dict:
+def limits(user: User) -> dict:
     """Upload limits, so the frontend can check files before sending them."""
     return {
         "max_files": settings.MAX_FILES,
         "max_file_bytes": settings.MAX_FILE_BYTES,
         "max_request_bytes": settings.MAX_REQUEST_BYTES,
         "max_pdf_pages": settings.MAX_PDF_PAGES,
-        "accepted": [".pdf", ".txt"],
+        "accepted": [".pdf", ".jpg", ".jpeg", ".png", ".txt"],
         "customer_types": list(settings.CUSTOMER_TYPES),
     }
 
 
 @app.get("/api/cases")
-def list_cases() -> list[dict]:
+def list_cases(user: User) -> list[dict]:
     return [
         {
             "id": c.id,
@@ -124,8 +176,9 @@ def list_cases() -> list[dict]:
     ]
 
 
-@app.post("/api/cases", status_code=201)
+@app.post("/api/cases", status_code=201, dependencies=OWN_PAGE)
 async def create_case(
+    user: User,
     files: list[UploadFile] = File(...),
     customer_type: str = Form(settings.CUSTOMER_TYPES[0]),
 ) -> Case:
@@ -139,15 +192,26 @@ async def create_case(
             target.write_bytes(f.data)
             paths.append(target)
         try:
-            case = _new_case(store.new_id(), customer_type, paths)
-        except (ValueError, UnicodeDecodeError) as e:
-            raise HTTPException(422, "A document could not be read.") from e
-    return store.put(case)
+            return await run_in_threadpool(_new_case, customer_type, paths, user)
+        except DocumentUnreadable as e:
+            raise HTTPException(422, {"message": str(e), "file": e.name}) from e
 
 
 @app.get("/api/cases/{case_id}")
-def get_case(case_id: CaseId) -> Case:
-    return _case_or_404(case_id)
+def get_case(case_id: CaseId, user: User) -> Case:
+    return _found(store.get(case_id))
+
+
+@app.get("/api/cases/{case_id}/documents/{document}/pages/{page}")
+def page_image(
+    case_id: CaseId, user: User,
+    document: Annotated[int, PathParam(ge=0, le=100)], page: Annotated[int, PathParam(ge=1, le=1000)],
+) -> Response:
+    """The page as the service saw it, straightened, for comparison with the values."""
+    image = store.page_image(case_id, document, page)
+    if image is None:
+        raise HTTPException(404, "Page not found")
+    return Response(image, media_type="image/jpeg")
 
 
 def _valid_or_422(spec: dict, raw: str) -> str:
@@ -170,53 +234,59 @@ def _set_value(field: FieldRecord, spec: dict, value: str) -> None:
     field.status = Status.MISSING if not value else Status.FLAGGED if notes else Status.EDITED
 
 
-@app.patch("/api/cases/{case_id}/fields/{field_id}")
-def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate) -> Case:
-    case = _case_or_404(case_id)
-    if case.status == "approved":
-        raise HTTPException(409, "Case is approved and locked")
-    field = next((f for f in case.fields if f.id == field_id), None)
-    if field is None:
-        raise HTTPException(404, "Field not found")
+@app.patch("/api/cases/{case_id}/fields/{field_id}", dependencies=OWN_PAGE)
+def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate, user: User) -> Case:
+    with store.edit(case_id) as found:
+        case = _found(found)
+        if case.status == "approved":
+            raise HTTPException(409, "Case is approved and locked")
+        field = next((f for f in case.fields if f.id == field_id), None)
+        if field is None:
+            raise HTTPException(404, "Field not found")
+        spec = SPECS[field_id]
 
-    spec = SPECS[field_id]
-
-    if body.value is not None:
-        value = _valid_or_422(spec, body.value)
-        if value != field.value:
-            case.audit.append(AuditEntry(actor=ACTOR, action="edited", field=field_id, old=field.value, new=value))
-            _set_value(field, spec, value)
-    elif body.checked and field.status == Status.FLAGGED:
-        _valid_or_422(spec, field.value)  # a value in the wrong format has to be corrected, not confirmed
-        case.audit.append(AuditEntry(actor=ACTOR, action="checked", field=field_id, new=field.value))
-        field.status = Status.CHECKED
+        if body.value is not None:
+            value = _valid_or_422(spec, body.value)
+            if value != field.value:
+                case.audit.append(AuditEntry(actor=user, action="edited", field=field_id, old=field.value, new=value))
+                _set_value(field, spec, value)
+        elif body.checked and field.status == Status.FLAGGED:
+            _valid_or_422(spec, field.value)  # a value in the wrong format has to be corrected, not confirmed
+            case.audit.append(AuditEntry(actor=user, action="checked", field=field_id, new=field.value))
+            field.status = Status.CHECKED
     return case
 
 
-@app.post("/api/cases/{case_id}/approve")
-def approve(case_id: CaseId) -> Case:
-    case = _case_or_404(case_id)
-    if case.status == "approved":
-        raise HTTPException(409, "Case is already approved")
-    open_fields = case.unresolved()
-    if open_fields:
-        raise HTTPException(409, {"message": "Resolve all open fields first", "fields": [f.id for f in open_fields]})
-    case.status = "approved"
-    case.audit.append(AuditEntry(actor=ACTOR, action="approved"))
+@app.post("/api/cases/{case_id}/approve", dependencies=OWN_PAGE)
+def approve(case_id: CaseId, user: User) -> Case:
+    with store.edit(case_id) as found:
+        case = _found(found)
+        if case.status == "approved":
+            raise HTTPException(409, "Case is already approved")
+        open_fields = case.unresolved()
+        if open_fields:
+            raise HTTPException(409, {"message": "Resolve all open fields first", "fields": [f.id for f in open_fields]})
+        case.status = "approved"
+        case.audit.append(AuditEntry(actor=user, action="approved"))
     return case
 
 
-def _approved_or_409(case_id: str) -> Case:
-    case = _case_or_404(case_id)
-    if case.status != "approved":
-        raise HTTPException(409, "Approve the case before exporting")
+# --- export --------------------------------------------------------------------
+
+def _export(case_id: str, user: str, kind: str) -> Case:
+    """The approved case, with the export itself on record."""
+    with store.edit(case_id) as found:
+        case = _found(found)
+        if case.status != "approved":
+            raise HTTPException(409, "Approve the case before exporting")
+        case.audit.append(AuditEntry(actor=user, action="exported", new=kind))
     return case
 
 
 @app.get("/api/cases/{case_id}/export")
-def export(case_id: CaseId) -> dict:
+def export(case_id: CaseId, user: User) -> dict:
     """Filled questionnaire as JSON, with the origin of every value and the audit log."""
-    case = _approved_or_409(case_id)
+    case = _export(case_id, user, "JSON")
     return {
         "case": case.id,
         "questionnaire": {f.id: f.value for f in case.fields},
@@ -229,9 +299,9 @@ def export(case_id: CaseId) -> dict:
 
 
 @app.get("/api/cases/{case_id}/export.csv")
-def export_csv(case_id: CaseId) -> Response:
+def export_csv(case_id: CaseId, user: User) -> Response:
     """Questionnaire as CSV for Excel, with formula-like values neutralised."""
-    case = _approved_or_409(case_id)
+    case = _export(case_id, user, "CSV")
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")
     writer.writerow(["field", "label", "value", "origin", "source document", "page", "line"])
@@ -247,9 +317,9 @@ def export_csv(case_id: CaseId) -> Response:
 
 
 @app.get("/api/cases/{case_id}/export.docx")
-def export_docx(case_id: CaseId) -> Response:
+def export_docx(case_id: CaseId, user: User) -> Response:
     """Questionnaire as an editable Word document, filled from the template."""
-    case = _approved_or_409(case_id)
+    case = _export(case_id, user, "Word")
     return Response(
         content=fill_template(QUESTIONNAIRE, case_values(case)),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

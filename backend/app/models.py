@@ -26,6 +26,7 @@ class Source(BaseModel):
     page: int          # 1-based
     line: int          # 1-based line number on that page
     text: str          # the full source line, shown in the viewer
+    box: tuple[float, float, float, float] | None = None  # where the line is on the page, as fractions
 
 
 class Suggestion(BaseModel):
@@ -67,19 +68,22 @@ class DocumentView(BaseModel):
     name: str
     doc_type: str
     lines: list[DocLine]
+    pages: int = 0       # page images available for the viewer
+    scanned: bool = False
 
 
 class AuditEntry(BaseModel):
     at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     actor: str
-    action: str              # extracted, edited, checked, approved
+    action: str              # uploaded, extracted, edited, checked, approved, exported
     field: str | None = None
     old: str | None = None
     new: str | None = None
+    seal: str | None = None  # links this entry to the one before (see crypto.py)
 
 
 class Case(BaseModel):
-    id: str
+    id: str = ""  # given by the store
     customer_type: str
     status: str = "in_review"  # in_review, approved
     documents: list[DocumentView]

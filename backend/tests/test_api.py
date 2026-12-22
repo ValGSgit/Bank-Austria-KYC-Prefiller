@@ -7,7 +7,7 @@ from app import settings
 from app.export_docx import fill_template, placeholders
 from app.main import QUESTIONNAIRE, SPECS, app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-KYC": "1"})
 
 
 def test_review_flow_from_flagged_to_approved():
@@ -145,9 +145,16 @@ def test_request_size_is_limited_with_and_without_a_declared_length(monkeypatch)
         for _ in range(8):
             yield b"a" * 512
 
-    r = client.post("/api/cases", content=chunks(), headers={"Content-Type": "multipart/form-data; boundary=x"})
+    r = client.post("/api/cases", content=chunks(), headers={"X-KYC": "1", "Content-Type": "multipart/form-data; boundary=x"})
     assert r.status_code == 413
 
 
 def test_json_body_is_limited():
     assert edit("address", "x" * 70_000).status_code == 413
+
+
+def test_every_export_is_on_record():
+    approve_sample()
+    client.get(f"{U}/export.docx")
+    last = client.get(U).json()["audit"][-1]
+    assert (last["actor"], last["action"], last["new"]) == ("Sample User", "exported", "Word")

@@ -1,6 +1,6 @@
 {
   "name": "KYC questionnaire, new private customer (placeholder version)",
-  "note": "Field list is a placeholder until Bank Austria shares the real questionnaire. 'sources' is the document priority for each field; an empty list means staff fill it in.",
+  "note": "Field list is a placeholder until Bank Austria shares the real questionnaire. 'sources' is the document priority for each field; an empty list means staff fill it in. 'critical' values read from a scan must be confirmed by a second source or by staff.",
   "fields": [
     {
       "id": "full_name",
@@ -13,7 +13,8 @@
       ],
       "format": "name",
       "max_length": 120,
-      "check": "same_person"
+      "check": "same_person",
+      "critical": true
     },
     {
       "id": "dob",
@@ -25,7 +26,8 @@
       ],
       "format": "date",
       "max_length": 10,
-      "check": "birth_date"
+      "check": "birth_date",
+      "critical": true
     },
     {
       "id": "nationality",
@@ -45,7 +47,8 @@
         "passport"
       ],
       "format": "id_document",
-      "max_length": 12
+      "max_length": 12,
+      "critical": true
     },
     {
       "id": "id_expiry",
@@ -56,7 +59,8 @@
       ],
       "check": "not_expired",
       "format": "date",
-      "max_length": 10
+      "max_length": 10,
+      "critical": true
     },
     {
       "id": "address",

@@ -20,17 +20,17 @@ GOLDEN = Path(__file__).resolve().parent / "golden" / "kyc-0142.json"
 
 
 TODAY = date(2026, 12, 21)
-SETS = {"text": sorted(SAMPLE.glob("*.txt")), "pdf": sorted((SAMPLE.parent / "kyc-0142-pdf").glob("*.pdf"))}
+SETS = {"text": sorted(SAMPLE.glob("*.txt")), "pdf": sorted((SAMPLE.parent / "kyc-0142-pdf").glob("*.pdf")),
+        "scan": sorted((SAMPLE.parent / "kyc-0142-scan").glob("*.jpg"))}
 
 
 def run(paths=SETS["text"], today=TODAY):
-    _, fields = run_pipeline(paths, today=today)
-    return {f.id: f for f in fields}
+    return {f.id: f for f in run_pipeline(paths, today=today).fields}
 
 
 @pytest.mark.parametrize("kind", SETS)
 def test_golden_values_and_statuses(kind):
-    """The same case as text files and as two-column form PDFs must give the same result."""
+    """The same case as text, as two-column form PDFs and as worn scans must give the same result."""
     assert len(SETS[kind]) == 3
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     fields = run(SETS[kind])

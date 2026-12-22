@@ -7,15 +7,24 @@ measured layer by layer.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
 from ..models import DocLine, DocumentView, FieldRecord
 from .check import build_fields
 from .extract import DisabledLLM, LLMExtractor, extract_rules
-from .read import Line, read_document
+from .mrz import read_zone
+from .read import read_documents
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+
+
+@dataclass
+class Result:
+    documents: list[DocumentView]
+    fields: list[FieldRecord]
+    images: dict[tuple[int, int], bytes]  # (document, page), counted from 0 and 1
 
 
 def load_questionnaire(name: str = "private_customer_v1") -> list[dict]:
@@ -27,29 +36,29 @@ def run_pipeline(
     config: list[dict] | None = None,
     llm: LLMExtractor | None = None,
     today: date | None = None,
-) -> tuple[list[DocumentView], list[FieldRecord]]:
+) -> Result:
     config = config or load_questionnaire()
     llm = llm or DisabledLLM()
+    docs = read_documents(paths)
 
-    per_doc: list[list[Line]] = [read_document(p) for p in paths]
-    all_lines = [line for doc in per_doc for line in doc]
-
-    candidates = extract_rules(all_lines)
-    found = {c.field for c in candidates}
-    missing = [f["id"] for f in config if f.get("sources") and f["id"] not in found]
-    if missing:
-        for doc in per_doc:
-            candidates += llm.extract(doc, missing)
+    candidates, zones = [], {}
+    for doc in docs:
+        found = extract_rules(doc.lines)
+        zones[doc.name] = read_zone(doc.lines)
+        have = {c.field for c in found} | set(zones[doc.name])
+        types = {l.doc_type for l in doc.lines}
+        missing = [f for f in config if f["id"] not in have and types & set(f.get("sources", []))]
+        candidates += found + (llm.extract(doc.lines, missing) if missing else [])
 
     documents = [
         DocumentView(
-            name=doc[0].document if doc else p.name,
-            doc_type=doc[0].doc_type if doc else "unknown",
-            lines=[DocLine(page=l.page, line=l.number, text=l.text) for l in doc],
+            name=doc.name, doc_type=doc.doc_type, pages=len(doc.images), scanned=any(l.scanned for l in doc.lines),
+            lines=[DocLine(page=l.page, line=l.number, text=l.text) for l in doc.lines],
         )
-        for p, doc in zip(paths, per_doc)
+        for doc in docs
     ]
-    return documents, build_fields(config, candidates, today)
+    images = {(d, p): image for d, doc in enumerate(docs) for p, image in enumerate(doc.images, start=1)}
+    return Result(documents, build_fields(config, candidates, today, zones), images)
 
 
 def document_warnings(documents: list[DocumentView]) -> list[str]:

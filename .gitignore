@@ -9,3 +9,7 @@ dist/
 # never commit real customer documents
 uploads/
 real-data/
+# pilot data and secrets
+*.db
+*.db-*
+*.key
