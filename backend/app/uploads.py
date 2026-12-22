@@ -92,6 +92,8 @@ def check_pdf(name: str, data: bytes) -> None:
                 raise UploadRejected(name, "has no pages.")
             if pdf.page_count > settings.MAX_PDF_PAGES:
                 raise UploadRejected(name, f"has {pdf.page_count} pages; the limit is {settings.MAX_PDF_PAGES}.")
+            if not any(page.get_text("text").strip() for page in pdf):
+                raise UploadRejected(name, "has no readable text, so it is probably a scan. Scans need OCR, which is not enabled yet.")
     except UploadRejected:
         raise
     except Exception as e:  # PyMuPDF raises several types for damaged files

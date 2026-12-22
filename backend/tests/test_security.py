@@ -1,12 +1,15 @@
 """Upload validation, input cleaning and response headers."""
 
+import json
+from pathlib import Path
+
 import pymupdf as fitz
 import pytest
 from fastapi.testclient import TestClient
 
 from app import settings
 from app.inputs import InvalidValue, clean_text, spreadsheet_safe, validate_field
-from app.main import app, store
+from app.main import app
 from app.uploads import safe_filename
 
 client = TestClient(app)
@@ -76,6 +79,11 @@ def test_encrypted_pdf():
     assert r.status_code == 422 and "password" in r.json()["detail"]["message"]
 
 
+def test_scanned_pdf_is_refused_instead_of_giving_an_empty_case():
+    r = upload(("scan.pdf", pdf_bytes(text=""), "application/pdf"))
+    assert r.status_code == 422 and "OCR" in r.json()["detail"]["message"]
+
+
 def test_too_many_pdf_pages(monkeypatch):
     monkeypatch.setattr(settings, "MAX_PDF_PAGES", 2)
     assert upload(("long.pdf", pdf_bytes(pages=3), "application/pdf")).status_code == 422
@@ -121,19 +129,20 @@ def test_formats_accept_and_normalise(fmt, raw, ok):
     assert validate_field({"format": fmt}, raw) == ok
 
 
-@pytest.mark.parametrize("fmt,raw", [
-    ("date", "31.02.2020"), ("date", "1991-03-14"), ("yes_no", "maybe"),
-    ("id_document", "P48-21937"), ("name", "Anna <b>Huber</b>"),
-])
-def test_formats_reject(fmt, raw):
-    with pytest.raises(InvalidValue):
-        validate_field({"format": fmt}, raw)
+CASES = json.loads((Path(__file__).resolve().parents[2] / "shared" / "validation_cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: f"{c['format']}:{c['input']}")
+def test_shared_format_cases(case):
+    """The frontend runs the same file, so both sides accept and refuse the same values."""
+    try:
+        validate_field(case, case["input"])
+        assert case["ok"]
+    except InvalidValue:
+        assert not case["ok"]
 
 
 def test_api_rejects_bad_value_and_keeps_old_one():
-    store._cases.clear()
-    from app.main import _seed
-    _seed()
     r = client.patch("/api/cases/KYC-0142/fields/dob", json={"value": "31.02.1991"})
     assert r.status_code == 422
     assert {f["id"]: f for f in client.get("/api/cases/KYC-0142").json()["fields"]}["dob"]["value"] == "14.03.1991"

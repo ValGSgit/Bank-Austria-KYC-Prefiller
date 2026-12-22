@@ -32,18 +32,23 @@ class Candidate:
     method: str = "rule"
 
 
+def _title(raw: str) -> str:
+    """Capitalise words written in capitals, also after hyphens and apostrophes."""
+    return re.sub(r"[^\W\d_]{2,}", lambda m: m[0].capitalize() if m[0].isupper() else m[0], raw)
+
+
 def name_last_first(raw: str) -> str:
     """'HUBER, ANNA MARIA' or 'Huber, Anna Maria' -> 'Anna Maria Huber'."""
     if "," in raw:
         last, first = (part.strip() for part in raw.split(",", 1))
         raw = f"{first} {last}"
-    return " ".join(w.capitalize() if w.isupper() else w for w in raw.split())
+    return _title(" ".join(raw.split()))
 
 
 def nationality(raw: str) -> str:
     """'ÖSTERREICH / AUSTRIA' -> 'Austria' (English part when bilingual)."""
     part = raw.split("/")[-1].strip()
-    return part.capitalize() if part.isupper() else part
+    return _title(part)
 
 
 def job_title(raw: str) -> tuple[str, float]:
@@ -88,10 +93,21 @@ RULES: dict[str, list[Rule]] = {
 
 
 def extract_rules(lines: list[Line]) -> list[Candidate]:
+    """Match every rule against every line.
+
+    Some forms print the label on one line and the value below it. A line that
+    ends with a colon is therefore read together with the next one, unless that
+    is a label itself. The source is the line that holds the value.
+    """
     out: list[Candidate] = []
-    for line in lines:
+    for i, label in enumerate(lines):
+        line, text = label, label.text
+        if text.endswith(":") and i + 1 < len(lines):
+            below = lines[i + 1]
+            if (below.document, below.page) == (label.document, label.page) and ":" not in below.text:
+                line, text = below, f"{text} {below.text}"
         for field, pattern, transform in RULES.get(line.doc_type, []):
-            m = re.search(pattern, line.text, flags=re.IGNORECASE)
+            m = re.search(pattern, text, flags=re.IGNORECASE)
             if not m:
                 continue
             value, conf = transform(m.group(1)) if transform else (m.group(1).strip(), 0.9)

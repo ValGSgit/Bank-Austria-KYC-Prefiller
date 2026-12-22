@@ -29,23 +29,43 @@ class Line:
     text: str
 
 
+def _rows(words: list[tuple]) -> list[str]:
+    """Rebuild the printed rows of a page from its words and their positions.
+
+    A PDF stores a form's labels and values as separate pieces, often one column
+    after the other. Reading by position puts "Name:" and its value back on one line.
+    """
+    rows: list[tuple[float, list[tuple]]] = []
+    for w in sorted(words, key=lambda w: (w[1] + w[3]) / 2):
+        middle, height = (w[1] + w[3]) / 2, w[3] - w[1]
+        if rows and middle - rows[-1][0] < height * 0.4:
+            rows[-1][1].append(w)
+        else:
+            rows.append((middle, [w]))
+    return [" ".join(w[4] for w in sorted(row, key=lambda w: w[0])) for _, row in rows]
+
+
 def _pages(path: Path) -> list[str]:
     if path.suffix.lower() == ".pdf":
         import pymupdf as fitz
 
         with fitz.open(path) as pdf:
-            return [page.get_text("text") for page in pdf]
+            return ["\n".join(_rows(page.get_text("words"))) for page in pdf]
     if path.suffix.lower() in (".txt", ".md"):
         return [path.read_text(encoding="utf-8", errors="strict")]
     raise ValueError(f"Unsupported file type for {path.name}: OCR for images is not enabled yet")
 
 
 def classify(name: str, text: str) -> str:
-    """Rule-based document type from the first lines and the file name."""
-    head = (name + "\n" + text[:400]).lower()
-    for doc_type, words in DOC_TYPE_KEYWORDS.items():
-        if any(w in head for w in words):
-            return doc_type
+    """Document type from the first keyword in the text; the file name only if there is none.
+
+    The first keyword wins because it is the title: a Meldezettel can mention a
+    Reisepass further down, and a file name can be wrong.
+    """
+    for haystack in (text[:400].lower(), name.lower()):
+        hits = [(haystack.find(w), t) for t, words in DOC_TYPE_KEYWORDS.items() for w in words if w in haystack]
+        if hits:
+            return min(hits)[1]
     return "unknown"
 
 

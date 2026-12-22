@@ -12,7 +12,8 @@
         "payslip"
       ],
       "format": "name",
-      "max_length": 120
+      "max_length": 120,
+      "check": "same_person"
     },
     {
       "id": "dob",
@@ -23,7 +24,8 @@
         "meldezettel"
       ],
       "format": "date",
-      "max_length": 10
+      "max_length": 10,
+      "check": "birth_date"
     },
     {
       "id": "nationality",

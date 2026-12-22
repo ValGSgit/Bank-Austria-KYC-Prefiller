@@ -8,6 +8,8 @@ import json
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from app.models import Status
 from app.pipeline import run_pipeline
 from app.pipeline.extract import job_title, name_last_first, nationality
@@ -17,17 +19,22 @@ SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "kyc-0142"
 GOLDEN = Path(__file__).resolve().parent / "golden" / "kyc-0142.json"
 
 
-def run():
-    _, fields = run_pipeline(sorted(SAMPLE.glob("*.txt")), today=date(2026, 12, 21))
+TODAY = date(2026, 12, 21)
+SETS = {"text": sorted(SAMPLE.glob("*.txt")), "pdf": sorted((SAMPLE.parent / "kyc-0142-pdf").glob("*.pdf"))}
+
+
+def run(paths=SETS["text"], today=TODAY):
+    _, fields = run_pipeline(paths, today=today)
     return {f.id: f for f in fields}
 
 
-def test_golden_values_and_statuses():
+@pytest.mark.parametrize("kind", SETS)
+def test_golden_values_and_statuses(kind):
+    """The same case as text files and as two-column form PDFs must give the same result."""
+    assert len(SETS[kind]) == 3
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
-    fields = run()
-    for fid, exp in expected.items():
-        assert fields[fid].value == exp["value"], fid
-        assert fields[fid].status.value == exp["status"], fid
+    fields = run(SETS[kind])
+    assert {fid: {"value": f.value, "status": f.status.value} for fid, f in fields.items()} == expected
 
 
 def test_every_filled_value_points_at_its_source_line():
@@ -43,8 +50,7 @@ def test_address_conflict_names_both_documents():
 
 
 def test_expired_id_is_flagged():
-    _, fields = run_pipeline(sorted(SAMPLE.glob("*.txt")), today=date(2032, 1, 1))
-    f = {x.id: x for x in fields}["id_expiry"]
+    f = run(today=date(2032, 1, 1))["id_expiry"]
     assert f.status == Status.FLAGGED and "expired" in f.note
 
 
@@ -53,3 +59,29 @@ def test_helpers():
     assert nationality("ÖSTERREICH / AUSTRIA") == "Austria"
     assert job_title("Softwareentw. (Senior)") == ("Software developer", 0.74)
     assert classify("x.txt", "Meldebestätigung\nName: ...") == "meldezettel"
+    assert name_last_first("MÜLLER-LÜDENSCHEIDT, JEAN-PAUL") == "Jean-Paul Müller-Lüdenscheidt"
+
+
+def write(tmp_path, name, text):
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_value_printed_below_its_label(tmp_path):
+    p = write(tmp_path, "a.txt", "Reisepass / Passport\nName:\nDOE, JANE\nDate of birth:\nPassport no.: P1234567\n")
+    f = run([p])
+    assert f["full_name"].value == "Jane Doe" and f["full_name"].source.line == 3
+    assert f["dob"].status == Status.MISSING  # the next label is not the value
+
+
+def test_title_decides_the_type_not_a_later_mention_or_the_file_name():
+    assert classify("passport.txt", "Meldebestätigung\nReisedokument: Reisepass P1234567") == "meldezettel"
+    assert classify("passport.txt", "no title here") == "passport"
+
+
+def test_two_different_people_are_flagged(tmp_path):
+    a = write(tmp_path, "a.txt", "Passport\nName: DOE, JANE\n")
+    b = write(tmp_path, "b.txt", "Passport\nName: ROE, RICHARD\n")
+    f = run([a, b])["full_name"]
+    assert f.status == Status.FLAGGED and "same customer" in f.note and "priority" not in f.note

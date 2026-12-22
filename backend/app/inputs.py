@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import datetime
+from datetime import date, datetime
 
 from . import settings
 
@@ -26,7 +26,7 @@ FORMATS: dict[str, tuple[re.Pattern[str], str]] = {
     "date": (re.compile(r"^\d{2}\.\d{2}\.\d{4}$"), "Use the format DD.MM.YYYY."),
     "id_document": (re.compile(r"^[A-Z0-9]{6,12}$"), "Use 6 to 12 capital letters or digits, no spaces."),
     "yes_no": (re.compile(r"^(Yes|No)$"), "Answer Yes or No."),
-    "name": (re.compile(r"^[\w' .,-]+$"), "Use letters, spaces, apostrophes, hyphens and dots only."),
+    "name": (re.compile(r"^(?:[^\W\d_]|[' .,\u2019-])+$"), "Use letters, spaces, apostrophes, hyphens and dots only."),
     "text": (re.compile(r"^.+$"), ""),
 }
 
@@ -60,9 +60,11 @@ def validate_field(spec: dict, raw: str) -> str:
         raise InvalidValue(message)
     if fmt == "date":
         try:
-            datetime.strptime(value, "%d.%m.%Y")
+            parsed = datetime.strptime(value, "%d.%m.%Y").date()
         except ValueError as e:
             raise InvalidValue("This date does not exist.") from e
+        if spec.get("check") == "birth_date" and not date(1900, 1, 1) <= parsed <= date.today():
+            raise InvalidValue("A date of birth must be in the past.")
     return value
 
 

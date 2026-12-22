@@ -50,3 +50,12 @@ def run_pipeline(
         for p, doc in zip(paths, per_doc)
     ]
     return documents, build_fields(config, candidates, today)
+
+
+def document_warnings(documents: list[DocumentView]) -> list[str]:
+    """Problems with a whole document that no single field can show."""
+    return [
+        f"{d.name} was not recognised as a passport, Meldezettel or payslip, so no values were read from it."
+        for d in documents
+        if d.doc_type == "unknown"
+    ]

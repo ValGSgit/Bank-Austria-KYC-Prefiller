@@ -18,9 +18,12 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from . import settings
+from .export_docx import case_values, fill_template
 from .inputs import InvalidValue, spreadsheet_safe, validate_field
-from .models import AuditEntry, Case, Status
-from .pipeline import load_questionnaire, run_pipeline
+from .limits import BodyLimit
+from .models import AuditEntry, Case, FieldRecord, Status
+from .pipeline import document_warnings, load_questionnaire, run_pipeline
+from .pipeline.check import value_notes
 from .store import CaseStore
 from .uploads import UploadRejected, validate_uploads
 
@@ -30,7 +33,8 @@ ACTOR = "Sample User"  # replaced by the bank's sign-in later
 CaseId = Annotated[str, PathParam(pattern=r"^KYC-\d{4}$", description="Case id, e.g. KYC-0142")]
 FieldId = Annotated[str, PathParam(pattern=r"^[a-z_]{1,40}$")]
 
-app = FastAPI(title="KYC Pre-fill API", version="0.2.0")
+app = FastAPI(title="KYC Pre-fill API", version="0.3.0")
+app.add_middleware(BodyLimit)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -38,7 +42,8 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 store = CaseStore()
-SPECS = {f["id"]: f for f in load_questionnaire()}
+QUESTIONNAIRE = "private_customer_v1"
+SPECS = {f["id"]: f for f in load_questionnaire(QUESTIONNAIRE)}
 
 
 @app.middleware("http")
@@ -62,11 +67,12 @@ async def upload_rejected(_: Request, exc: UploadRejected) -> JSONResponse:
 
 def _new_case(case_id: str, customer_type: str, paths: list[Path]) -> Case:
     docs, fields = run_pipeline(paths)
-    case = Case(id=case_id, customer_type=customer_type, documents=docs, fields=fields)
+    case = Case(id=case_id, customer_type=customer_type, documents=docs, fields=fields,
+                warnings=document_warnings(docs))
     filled = sum(1 for f in fields if f.value)
     flagged = sum(1 for f in fields if f.status == Status.FLAGGED)
     case.audit.append(AuditEntry(actor="Service", action="extracted",
-                                 new=f"pre-filled {filled} of {len(fields)} fields from {len(docs)} documents; {flagged} need a check"))
+                                 new=f"pre-filled {filled} of {len(fields)} fields from {len(docs)} document{'' if len(docs) == 1 else 's'}; {flagged} to check"))
     return case
 
 
@@ -96,6 +102,7 @@ def limits() -> dict:
     return {
         "max_files": settings.MAX_FILES,
         "max_file_bytes": settings.MAX_FILE_BYTES,
+        "max_request_bytes": settings.MAX_REQUEST_BYTES,
         "max_pdf_pages": settings.MAX_PDF_PAGES,
         "accepted": [".pdf", ".txt"],
         "customer_types": list(settings.CUSTOMER_TYPES),
@@ -143,6 +150,26 @@ def get_case(case_id: CaseId) -> Case:
     return _case_or_404(case_id)
 
 
+def _valid_or_422(spec: dict, raw: str) -> str:
+    try:
+        return validate_field(spec, raw)
+    except InvalidValue as e:
+        raise HTTPException(422, {"message": str(e), "field": spec["id"]}) from e
+
+
+def _set_value(field: FieldRecord, spec: dict, value: str) -> None:
+    """Store a value typed by staff and keep its origin honest."""
+    read = field.suggestion
+    if read and value == read.value:  # typed back to what the document says
+        field.source, field.confidence, field.method = read.source, read.confidence, read.method
+    else:
+        field.source, field.confidence, field.method = None, None, "staff" if value else None
+    field.value = value
+    notes = value_notes(spec, value)
+    field.note = " ".join(notes) or None
+    field.status = Status.MISSING if not value else Status.FLAGGED if notes else Status.EDITED
+
+
 @app.patch("/api/cases/{case_id}/fields/{field_id}")
 def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate) -> Case:
     case = _case_or_404(case_id)
@@ -152,16 +179,15 @@ def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate) -> Case:
     if field is None:
         raise HTTPException(404, "Field not found")
 
+    spec = SPECS[field_id]
+
     if body.value is not None:
-        try:
-            value = validate_field(SPECS.get(field_id, {}), body.value)
-        except InvalidValue as e:
-            raise HTTPException(422, {"message": str(e), "field": field_id}) from e
+        value = _valid_or_422(spec, body.value)
         if value != field.value:
             case.audit.append(AuditEntry(actor=ACTOR, action="edited", field=field_id, old=field.value, new=value))
-            field.value = value
-            field.status = Status.EDITED if value else Status.MISSING
+            _set_value(field, spec, value)
     elif body.checked and field.status == Status.FLAGGED:
+        _valid_or_422(spec, field.value)  # a value in the wrong format has to be corrected, not confirmed
         case.audit.append(AuditEntry(actor=ACTOR, action="checked", field=field_id, new=field.value))
         field.status = Status.CHECKED
     return case
@@ -175,8 +201,6 @@ def approve(case_id: CaseId) -> Case:
     open_fields = case.unresolved()
     if open_fields:
         raise HTTPException(409, {"message": "Resolve all open fields first", "fields": [f.id for f in open_fields]})
-    for f in case.fields:
-        f.status = Status.APPROVED
     case.status = "approved"
     case.audit.append(AuditEntry(actor=ACTOR, action="approved"))
     return case
@@ -191,12 +215,15 @@ def _approved_or_409(case_id: str) -> Case:
 
 @app.get("/api/cases/{case_id}/export")
 def export(case_id: CaseId) -> dict:
-    """Filled questionnaire as JSON. Export into the bank's template follows once we have it."""
+    """Filled questionnaire as JSON, with the origin of every value and the audit log."""
     case = _approved_or_409(case_id)
     return {
         "case": case.id,
         "questionnaire": {f.id: f.value for f in case.fields},
-        "sources": {f.id: (f.source.model_dump() if f.source else None) for f in case.fields},
+        "origins": {
+            f.id: {"method": f.method, "status": f.status.value, "source": f.source.model_dump() if f.source else None}
+            for f in case.fields
+        },
         "audit": [a.model_dump(mode="json") for a in case.audit],
     }
 
@@ -207,13 +234,24 @@ def export_csv(case_id: CaseId) -> Response:
     case = _approved_or_409(case_id)
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")
-    writer.writerow(["field", "label", "value", "source document", "page", "line"])
+    writer.writerow(["field", "label", "value", "origin", "source document", "page", "line"])
     for f in case.fields:
         src = f.source
-        writer.writerow([f.id, f.label, spreadsheet_safe(f.value),
-                         src.document if src else "", src.page if src else "", src.line if src else ""])
+        writer.writerow([f.id, f.label, spreadsheet_safe(f.value), "staff" if f.method == "staff" else "document",
+                         spreadsheet_safe(src.document) if src else "", src.page if src else "", src.line if src else ""])
     return Response(
         content="\ufeff" + out.getvalue(),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{case.id}.csv"'},
+    )
+
+
+@app.get("/api/cases/{case_id}/export.docx")
+def export_docx(case_id: CaseId) -> Response:
+    """Questionnaire as an editable Word document, filled from the template."""
+    case = _approved_or_409(case_id)
+    return Response(
+        content=fill_template(QUESTIONNAIRE, case_values(case)),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{case.id}.docx"'},
     )

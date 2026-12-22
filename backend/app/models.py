@@ -18,7 +18,6 @@ class Status(str, Enum):
     MISSING = "missing"    # not found in any document
     EDITED = "edited"      # changed by staff
     CHECKED = "checked"    # flagged value confirmed by staff
-    APPROVED = "approved"  # case locked
 
 
 class Source(BaseModel):
@@ -29,14 +28,28 @@ class Source(BaseModel):
     text: str          # the full source line, shown in the viewer
 
 
+class Suggestion(BaseModel):
+    """What the service read. Never changes, so an edit can always be compared with it."""
+
+    value: str
+    confidence: float
+    method: str        # "rule" or "llm"
+    source: Source
+
+
 class FieldRecord(BaseModel):
+    """`source` and `confidence` describe the current value. A value typed by
+    staff has method "staff" and no source: it must not claim a document line.
+    """
+
     id: str
     label: str
     section: str
     value: str = ""
-    confidence: float = 0.0
+    confidence: float | None = None
     source: Source | None = None
-    method: str | None = None  # "rule" or "llm"
+    method: str | None = None  # "rule", "llm" or "staff"
+    suggestion: Suggestion | None = None
     status: Status
     note: str | None = None
     placeholder: str | None = None
@@ -71,6 +84,7 @@ class Case(BaseModel):
     status: str = "in_review"  # in_review, approved
     documents: list[DocumentView]
     fields: list[FieldRecord]
+    warnings: list[str] = []   # about whole documents, e.g. one that was not recognised
     audit: list[AuditEntry] = []
 
     def unresolved(self) -> list[FieldRecord]:
