@@ -33,6 +33,8 @@ const SIGNATURES = [
   { kind: 'jpeg', bytes: [0xff, 0xd8, 0xff] },
 ]
 
+const EXTENSIONS = { pdf: ['.pdf'], png: ['.png'], jpeg: ['.jpg', '.jpeg'] }
+
 async function sniff(file) {
   const head = new Uint8Array(await file.slice(0, 8).arrayBuffer())
   const hit = SIGNATURES.find((s) => s.bytes.every((b, i) => head[i] === b))
@@ -50,9 +52,8 @@ export async function checkFiles(files, limits) {
     else if (file.size > maxBytes) problem = `Larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`
     else {
       const kind = await sniff(file)
-      if (kind === 'png' || kind === 'jpeg') problem = 'Scanned images need OCR, which is not enabled yet. Use a PDF with text.'
-      else if (kind === 'pdf' && ext !== '.pdf') problem = 'The content is a PDF but the name does not end in .pdf.'
-      else if (kind === 'other' && ext !== '.txt') problem = 'Not a supported document. Use PDF.'
+      if (kind === 'other' && ext !== '.txt') problem = 'Not a supported document. Use PDF, JPEG or PNG.'
+      else if (kind !== 'other' && !EXTENSIONS[kind].includes(ext)) problem = `The content is ${kind.toUpperCase()}, but the name does not end in ${EXTENSIONS[kind][0]}.`
     }
     results.push({ file, problem })
   }

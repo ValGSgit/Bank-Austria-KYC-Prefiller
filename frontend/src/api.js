@@ -17,7 +17,8 @@ function messageFrom(body, status) {
 async function request(path, options = {}) {
   let res
   try {
-    res = await fetch(`/api${path}`, { credentials: 'same-origin', ...options })
+    // X-KYC proves the request comes from this page; other websites cannot send it.
+    res = await fetch(`/api${path}`, { credentials: 'same-origin', ...options, headers: { 'X-KYC': '1', ...options.headers } })
   } catch {
     throw new ApiError('The service cannot be reached. Check that the API is running.', 0)
   }
@@ -35,6 +36,10 @@ const json = (method, data) => ({
 const enc = encodeURIComponent
 
 export const api = {
+  session: () => request('/session'),
+  signIn: (user, password) => request('/session', json('POST', { user, password })),
+  signOut: () => request('/session', { method: 'DELETE' }),
+  pageUrl: (id, doc, page) => `/api/cases/${enc(id)}/documents/${doc}/pages/${page}`,
   limits: () => request('/limits'),
   listCases: () => request('/cases'),
   getCase: (id) => request(`/cases/${enc(id)}`),

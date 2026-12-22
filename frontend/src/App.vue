@@ -1,11 +1,28 @@
+<script setup>
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { session, signOut } from './session.js'
+
+const router = useRouter()
+const initials = computed(() => (session.user || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())
+
+async function leave() {
+  await signOut()
+  router.push({ name: 'sign-in' })
+}
+</script>
+
 <template>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <RouterLink to="/" class="product">KYC Pre-fill</RouterLink>
-        <span class="tag">Prototype for Bank Austria · synthetic data</span>
+        <span class="tag">{{ session.mode === 'pilot' ? 'Pilot for Bank Austria' : 'Prototype for Bank Austria · use sample documents only' }}</span>
       </div>
-      <span class="user"><span class="avatar" aria-hidden="true">SU</span>Sample User</span>
+      <span v-if="session.user" class="user">
+        <span class="avatar" aria-hidden="true">{{ initials }}</span>{{ session.user }}
+        <button v-if="session.mode === 'pilot'" class="leave" @click="leave">Sign out</button>
+      </span>
     </div>
   </header>
   <RouterView />
@@ -22,6 +39,7 @@
 .product:hover { color: #fff; }
 .tag { font-size: var(--text-xs); color: var(--header-muted); }
 .user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--header-ink); }
+.leave { min-height: 44px; border: 0; background: transparent; color: var(--header-ink); font-size: var(--text-sm); text-decoration: underline; cursor: pointer; }
 .avatar {
   width: 32px; height: 32px; border-radius: 50%; background: #3a3a3c; color: #fff;
   display: flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600;

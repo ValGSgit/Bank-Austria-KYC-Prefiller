@@ -31,7 +31,7 @@ onMounted(async () => {
 
 const valid = computed(() => picked.value.length > 0 && picked.value.every((p) => !p.problem))
 const maxMb = computed(() => Math.round((limits.value?.max_file_bytes ?? 10485760) / 1048576))
-const accept = computed(() => (limits.value?.accepted ?? ['.pdf', '.txt']).join(','))
+const accept = computed(() => (limits.value?.accepted ?? ['.pdf', '.jpg', '.jpeg', '.png', '.txt']).join(','))
 
 async function addFiles(list) {
   const all = [...picked.value.map((p) => p.file), ...list]
@@ -98,7 +98,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
           <label class="drop" @dragover.prevent @drop.prevent="onDrop">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
             <span class="drop-title">Drop documents here, or choose files</span>
-            <span class="muted small">PDF with text · up to {{ maxMb }} MB each · {{ limits?.max_files ?? 10 }} files at most</span>
+            <span class="muted small">PDF, scan or photo (JPEG, PNG) · up to {{ maxMb }} MB each · {{ limits?.max_files ?? 10 }} files at most</span>
             <input type="file" multiple :accept="accept" @change="onPick" />
           </label>
 
@@ -125,7 +125,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
       </section>
 
       <section class="list" aria-labelledby="recent-title">
-        <div class="row-between"><h2 id="recent-title" class="title-lg">Recent cases</h2><span class="muted small">Sample data</span></div>
+        <div class="row-between"><h2 id="recent-title" class="title-lg">Recent cases</h2><span class="muted small">Newest first</span></div>
         <div class="scroll">
           <table class="t">
             <thead>

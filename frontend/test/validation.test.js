@@ -18,6 +18,8 @@ const problems = async (...files) => (await checkFiles(files, LIMITS)).map((r) =
 test('files are judged by content, size, count and total', async () => {
   assert.deepEqual(await problems(new File([PDF], 'a.pdf')), [''])
   assert.match((await problems(new File([PDF], 'a.txt')))[0], /\.pdf/)
+  assert.deepEqual(await problems(new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'a.JPEG')), [''])
+  assert.match((await problems(new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], 'a.pdf')))[0], /JPEG/)
   assert.match((await problems(new File(['MZ'], 'a.pdf')))[0], /Not a supported/)
   assert.match((await problems(new File([], 'a.pdf')))[0], /empty/)
   assert.match((await problems(new File([PDF + 'x'.repeat(200)], 'a.pdf')))[0], /Larger/)

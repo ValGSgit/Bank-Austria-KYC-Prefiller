@@ -11,6 +11,8 @@ const fieldErrors = ref({})
 const drafts = ref({}) // what staff typed, kept while a value is rejected
 const selectedId = ref(null)
 const activeDoc = ref(null)
+const activePage = ref(1)
+const showText = ref(false)
 const filter = ref('all')
 const view = ref('fields')
 const confirming = ref(false)
@@ -44,7 +46,8 @@ async function run(promise, fieldId) {
     }
     return true
   } catch (e) {
-    if (fieldId && e.status === 422) fieldErrors.value[fieldId] = e.message
+    if (e.status === 401) error.value = 'Your session has ended. Sign in again; saved values are kept.'
+    else if (fieldId && e.status === 422) fieldErrors.value[fieldId] = e.message
     else error.value = e.message
     return false
   }
@@ -52,7 +55,10 @@ async function run(promise, fieldId) {
 
 function select(field) {
   selectedId.value = field.id
-  if (readFrom(field)) activeDoc.value = readFrom(field).document
+  if (readFrom(field)) {
+    activeDoc.value = readFrom(field).document
+    activePage.value = readFrom(field).page
+  }
   else if (!activeDoc.value && kase.value.documents.length) activeDoc.value = kase.value.documents[0].name
 }
 
@@ -114,6 +120,8 @@ const activity = computed(() => {
   return [...(kase.value?.audit || [])].reverse().map((a) => {
     const t = new Date(a.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     let what = a.action
+    if (a.action === 'uploaded') what = `uploaded ${a.new}.`
+    if (a.action === 'exported') what = `exported the case (${a.new}).`
     if (a.action === 'extracted') what = `${a.new}.`
     if (a.action === 'edited') what = a.new ? `edited ${label[a.field]}: ${a.new}` : `cleared ${label[a.field]}`
     if (a.action === 'checked') what = `confirmed ${label[a.field]}.`
@@ -124,6 +132,36 @@ const activity = computed(() => {
 
 const edits = computed(() => (kase.value?.audit || []).filter((a) => a.action === 'edited').length)
 const confirms = computed(() => (kase.value?.audit || []).filter((a) => a.action === 'checked').length)
+
+const docIndex = computed(() => kase.value.documents.indexOf(doc.value))
+const mark = computed(() => {
+  const s = readFrom(selected.value)
+  if (!s?.box || s.document !== activeDoc.value || s.page !== activePage.value) return null
+  const pct = (n) => `${(Math.min(1, Math.max(0, n)) * 100).toFixed(2)}%`
+  const [x0, y0, x1, y1] = s.box
+  return { left: pct(x0 - 0.01), top: pct(y0 - 0.006), width: pct(x1 - x0 + 0.02), height: pct(y1 - y0 + 0.012) }
+})
+
+// The source line, enlarged, so single characters can be compared with the value.
+const pageShape = ref(1.414) // height divided by width
+const closeUp = computed(() => {
+  const s = mark.value && readFrom(selected.value)
+  if (!s) return null
+  const x = Math.max(0, s.box[0] - 0.01)
+  const y = Math.max(0, s.box[1] - 0.004)
+  const w = Math.min(1 - x, s.box[2] - s.box[0] + 0.02)
+  const h = Math.min(1 - y, s.box[3] - s.box[1] + 0.008)
+  if (w <= 0 || h <= 0) return null
+  return {
+    frame: { aspectRatio: `${w / (h * pageShape.value)}` },
+    image: { width: `${100 / w}%`, left: `${(-x / w) * 100}%`, transform: `translateY(${-y * 100}%)` },
+  }
+})
+
+function openDoc(d) {
+  activeDoc.value = d.name
+  activePage.value = 1
+}
 
 function isSourceLine(line) {
   const s = readFrom(selected.value)
@@ -252,13 +290,34 @@ async function confirmApprove() {
         <section class="card viewer" aria-label="Source documents">
           <h2 class="title">Source documents</h2>
           <div class="seg" role="group" aria-label="Documents">
-            <button v-for="d in kase.documents" :key="d.name" :aria-pressed="String(d.name === activeDoc)" @click="activeDoc = d.name">
+            <button v-for="d in kase.documents" :key="d.name" :aria-pressed="String(d.name === activeDoc)" @click="openDoc(d)">
               {{ docLabel(d) }}
             </button>
           </div>
           <div v-if="doc" class="page">
-            <div class="page-head"><span class="doc-title">{{ doc.name }}</span><span class="muted small">{{ doc.lines.length }} lines</span></div>
-            <div v-for="l in doc.lines" :key="`${l.page}-${l.line}`" :class="['line', { hit: isSourceLine(l) }]">
+            <div class="page-head">
+              <span class="doc-title">{{ doc.name }}</span>
+              <button v-if="doc.pages" class="link" @click="showText = !showText">{{ showText ? 'Show page' : 'Show text' }}</button>
+              <span v-else class="muted small">{{ doc.lines.length }} lines</span>
+            </div>
+            <template v-if="doc.pages && !showText">
+              <div v-if="closeUp" class="close-up" :style="closeUp.frame">
+                <img :src="api.pageUrl(kase.id, docIndex, activePage)" alt="Source line, enlarged" :style="closeUp.image" />
+              </div>
+              <div class="sheet">
+                <img
+                  :src="api.pageUrl(kase.id, docIndex, activePage)" :alt="`${doc.name}, page ${activePage}`"
+                  @load="pageShape = $event.target.naturalHeight / $event.target.naturalWidth"
+                />
+                <span v-if="mark" class="mark" :style="mark"></span>
+              </div>
+              <div v-if="doc.pages > 1" class="pager">
+                <button class="btn" :disabled="activePage <= 1" @click="activePage--">Previous</button>
+                <span class="muted small">Page {{ activePage }} of {{ doc.pages }}</span>
+                <button class="btn" :disabled="activePage >= doc.pages" @click="activePage++">Next</button>
+              </div>
+            </template>
+            <div v-for="l in doc.pages && !showText ? [] : doc.lines" :key="`${l.page}-${l.line}`" :class="['line', { hit: isSourceLine(l) }]">
               <span class="line-no">{{ l.line }}</span><span class="line-text">{{ l.text }}</span>
             </div>
           </div>
@@ -371,6 +430,14 @@ async function confirmApprove() {
 .doc-title { font-family: var(--font-serif); font-size: var(--text-lg); font-weight: 600; }
 .line { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
 .line.hit { background: var(--flag-bg); box-shadow: inset 0 0 0 1.5px var(--flag-line); }
+.link { border: 0; background: transparent; padding: 0; color: var(--brand-ink); font-size: var(--text-sm); text-decoration: underline; cursor: pointer; }
+.close-up { position: relative; overflow: hidden; margin-bottom: var(--space-3); border: 2px solid var(--flag-line); border-radius: var(--radius-sm); }
+.close-up img { position: absolute; top: 0; height: auto; max-width: none; }
+.sheet { position: relative; border: 1px solid var(--line-soft); line-height: 0; }
+.sheet img { width: 100%; height: auto; }
+.mark { position: absolute; border: 2px solid var(--flag-line); border-radius: 4px; background: rgba(255, 213, 79, 0.25); pointer-events: none; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); }
+.pager .btn:disabled { color: var(--placeholder); cursor: default; }
 .line-no { font-size: 11px; color: var(--placeholder); text-align: right; padding-top: 2px; }
 .line-text { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .activity ol { list-style: none; margin: 0; padding: 0; }
