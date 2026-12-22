@@ -14,9 +14,23 @@ Every library used here is public, and anyone can read this code. Neither is a w
 - **Bound to one installation.** Working keys are derived (HKDF) from the master key and `KYC_DEPLOYMENT`. The same software elsewhere, or a copy with another key, cannot open or fake the data.
 - **Bound to one place.** Each record's table and id are authenticated, so records cannot be swapped or altered unnoticed.
 - **Audit chain.** Every audit entry carries an HMAC over itself and the entry before it. Changing, removing or reordering entries stops the case from opening.
-- **Limits of this.** Whoever holds the running server and its key can read the data. Restoring an old copy of the whole database is not detected. Keys cannot be rotated yet.
+- **Limits of this.** Whoever holds the running server and its key can read the data. Restoring an old copy of the whole database is not detected.
 
 Demo mode keeps everything in memory under a random key and is for sample documents only. API responses carry `Cache-Control: no-store`. `.gitignore` blocks databases, keys, `uploads/` and `real-data/`.
+
+### Changing the key
+
+`python -m scripts.rotate_key` seals every record again under a new master key, in one step: either all records change or none. It opens and checks everything first, and refuses to run while the application is using the database. Do it on a schedule the bank sets, and at once if the key may have leaked. Old backups still open with the old key, so keep that key exactly as long as they exist.
+
+Each record names its method and key (`KYC`, method number, key id), and this header is authenticated. A new method can therefore be added next to the old one and brought in with the same script.
+
+## Quantum computers
+
+- **Stored data** uses only symmetric methods with 256-bit keys (AES-256, HMAC-SHA-256). They are considered safe against quantum computers. The post-quantum standards FIPS 203, 204 and 205 replace public-key methods, and the application contains none.
+- **Connections** depend on the gateway. Recorded HTTPS traffic could be decrypted years later if it used only classical key exchange. `deploy/nginx.conf` allows only the hybrid X25519MLKEM768 (RFC 10024), and `python -m scripts.check_tls <host>` tests any server for it.
+- **Outside this project:** certificates and the bank's single sign-on still use classical signatures. They are not at risk from recording today's traffic and are the bank's to migrate.
+
+No certification is claimed. The configuration was checked with NGINX, but its post-quantum setting could only be tested up to the point where an NGINX without OpenSSL 3.5 correctly refuses to start.
 
 ## Opening documents
 
@@ -92,6 +106,6 @@ Implemented in `backend/app/inputs.py`; formats are set per field in `backend/ap
 - The bank's single sign-on and roles.
 - Malware scanning with the bank's scanner.
 - The reader in its own container without network access.
-- Retention and deletion rules, backups, and key rotation.
-- Rate limiting at the gateway; HTTPS in front of the API.
+- Retention and deletion rules, and backups.
+- Rate limiting at the gateway. HTTPS as in `deploy/nginx.conf`, confirmed with `scripts.check_tls`.
 - A penetration test and the bank's own security review.

@@ -55,6 +55,8 @@ python -m scripts.add_user "First Last"
 uvicorn app.main:app --no-access-log          # behind the bank's gateway, HTTPS only
 ```
 
+Put the gateway from [deploy/nginx.conf](deploy/nginx.conf) in front, then check its post-quantum key exchange with `python -m scripts.check_tls kyc.bank.example`. To change the master key, stop the app, make a backup and run `python -m scripts.rotate_key`.
+
 Losing the master key means losing the data. Read [SECURITY.md](SECURITY.md) before using real documents.
 
 ### Language model (optional)
@@ -130,6 +132,7 @@ frontend/
   src/validation.js       instant checks that mirror the API's
   src/views/              case list and intake, review screen
 shared/                   format cases that both test suites run
+deploy/                   example gateway configuration
 docs/                     architecture, API, decision records
 ```
 

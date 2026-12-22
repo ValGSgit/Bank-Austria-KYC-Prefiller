@@ -20,6 +20,7 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - **Never open an upload in the API process.** Files are opened only in `app/reader.py`, which must not import settings, the store or keys. Its output is untrusted.
 - **A wrong value must never look fine.** After changing reading or rules, run `python -m scripts.measure_scans 25`; the line "WRONG, NOT FLAGGED" must stay at zero.
 - **Security must not depend on secrecy of the code,** only on the master key. No keys, passwords or databases in the repository.
+- **Symmetric encryption only, 256-bit keys.** A new method gets a new number in the record header (`crypto.py`); old numbers are never reused, and `CaseStore.rotate` must cover every table with sealed data.
 - **Permissive licences only** (no GPL or AGPL): the bank must be able to use this. Add packages to `requirements.in` and rerun pip-compile.
 - **Validate at the API.** Uploads go through `uploads.py`, typed values through `inputs.py`; `frontend/src/validation.js` only mirrors them. Add format cases to `shared/validation_cases.json`; both test suites run it.
 - **No raw HTML rendering** (`v-html`, `innerHTML`). Use the tokens in `frontend/src/style.css` for spacing, type and colour.
