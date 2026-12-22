@@ -48,5 +48,6 @@ export const api = {
   checkField: (id, field) => request(`/cases/${enc(id)}/fields/${enc(field)}`, json('PATCH', { checked: true })),
   approve: (id) => request(`/cases/${enc(id)}/approve`, { method: 'POST' }),
   exportUrl: (id) => `/api/cases/${enc(id)}/export`,
+  exportDocxUrl: (id) => `/api/cases/${enc(id)}/export.docx`,
   exportCsvUrl: (id) => `/api/cases/${enc(id)}/export.csv`,
 }

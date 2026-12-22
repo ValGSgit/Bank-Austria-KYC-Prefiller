@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '../api.js'
 import { checkFormat } from '../validation.js'
 
@@ -16,9 +16,11 @@ const view = ref('fields')
 const confirming = ref(false)
 
 const SECTION_ORDER = ['Identity', 'Address', 'Occupation and funds', 'Risk']
-const DOC_LABEL = { passport: 'Passport', meldezettel: 'Meldezettel', payslip: 'Payslip', unknown: 'Document' }
-const STATUS_LABEL = { auto: 'Auto-filled', flagged: 'Check', missing: 'To fill', edited: 'Edited', checked: 'Checked', approved: 'Approved' }
+const DOC_LABEL = { passport: 'Passport', meldezettel: 'Meldezettel', payslip: 'Payslip' }
+const STATUS_LABEL = { auto: 'Auto-filled', flagged: 'Check', missing: 'To fill', edited: 'Edited', checked: 'Checked' }
 
+// Where the service read a field, also after staff changed the value.
+const readFrom = (f) => f?.suggestion?.source
 const isOpen = (f) => f.status === 'flagged' || f.status === 'missing'
 
 async function load() {
@@ -50,7 +52,7 @@ async function run(promise, fieldId) {
 
 function select(field) {
   selectedId.value = field.id
-  if (field.source) activeDoc.value = field.source.document
+  if (readFrom(field)) activeDoc.value = readFrom(field).document
   else if (!activeDoc.value && kase.value.documents.length) activeDoc.value = kase.value.documents[0].name
 }
 
@@ -64,7 +66,8 @@ const counts = computed(() => ({
   open: openFields.value.length,
   ready: fields.value.length - openFields.value.length,
 }))
-const canApprove = computed(() => !approved.value && counts.value.open === 0)
+const rejected = computed(() => Object.keys(fieldErrors.value).length)
+const canApprove = computed(() => !approved.value && counts.value.open === 0 && !rejected.value)
 
 const sections = computed(() => {
   const names = [...new Set([...SECTION_ORDER, ...fields.value.map((f) => f.section)])]
@@ -91,8 +94,8 @@ const steps = computed(() => {
 })
 
 const listNote = computed(() => {
-  if (view.value === 'preview') return 'As it will be exported. Edit in Fields.'
-  if (filter.value === 'open') return counts.value.open ? `${counts.value.open} fields need you before approval` : ''
+  if (view.value === 'preview') return approved.value ? 'As exported' : 'As it will be exported. Edit in Fields.'
+  if (filter.value === 'open') return counts.value.open ? `${counts.value.open} field${counts.value.open === 1 ? '' : 's'} left before approval` : ''
   if (filter.value === 'done') return `${counts.value.ready} fields ready`
   return 'Select a field to see its source'
 })
@@ -100,9 +103,10 @@ const listNote = computed(() => {
 const viewerNote = computed(() => {
   const f = selected.value
   if (!f) return ''
-  if (!f.source) return `“${f.label}” is not in any document. Fill it in from the customer conversation.`
-  if (f.source.document === activeDoc.value) return `Highlighted: where “${f.label}” comes from.`
-  return `“${f.label}” comes from ${f.source.document}.`
+  const src = readFrom(f)
+  if (!src) return `“${f.label}” is not in any document. Fill it in from the customer conversation.`
+  if (src.document !== activeDoc.value) return `“${f.label}” was read from ${src.document}.`
+  return f.source ? `Highlighted: where “${f.label}” comes from.` : `Highlighted: what the document says. Staff entered a different value.`
 })
 
 const activity = computed(() => {
@@ -122,21 +126,33 @@ const edits = computed(() => (kase.value?.audit || []).filter((a) => a.action ==
 const confirms = computed(() => (kase.value?.audit || []).filter((a) => a.action === 'checked').length)
 
 function isSourceLine(line) {
-  const s = selected.value?.source
+  const s = readFrom(selected.value)
   return s && s.document === activeDoc.value && s.page === line.page && s.line === line.line
 }
 
-function sourceText(f) {
-  return f.source ? `From ${DOC_LABEL[f.source.doc_type] || f.source.document} · page ${f.source.page}, line ${f.source.line}` : 'Not in the documents'
+// Two documents of one type (say, two passports) are told apart by file name.
+function docLabel(d) {
+  const name = d.name || d.document
+  const same = kase.value.documents.filter((x) => x.doc_type === d.doc_type).length
+  return same > 1 || !DOC_LABEL[d.doc_type] ? name : DOC_LABEL[d.doc_type]
 }
 
-function goToOpen(after) {
-  const list = openFields.value
+function sourceText(f) {
+  if (f.method === 'staff') return f.suggestion ? `Entered by staff · the service read “${f.suggestion.value}”` : 'Entered by staff'
+  if (!f.source) return f.suggestion ? `Cleared by staff · the service read “${f.suggestion.value}”` : 'Not in the documents'
+  return `From ${docLabel(f.source)} · page ${f.source.page}, line ${f.source.line}`
+}
+
+async function goToOpen(after) {
+  const list = rejected.value ? fields.value.filter((f) => fieldErrors.value[f.id]) : openFields.value
   if (!list.length) return
   const i = list.findIndex((f) => f.id === after)
-  filter.value = 'open'
+  const next = list[(i + 1) % list.length]
+  filter.value = rejected.value ? 'all' : 'open'
   view.value = 'fields'
-  select(list[(i + 1) % list.length])
+  select(next)
+  await nextTick()
+  document.getElementById(`f-${next.id}`)?.focus()
 }
 
 function onEdit(field, event) {
@@ -155,7 +171,7 @@ function onEdit(field, event) {
   run(api.editField(props.id, field.id, raw), field.id)
 }
 
-const onCheck = (field) => run(api.checkField(props.id, field.id))
+const onCheck = (field) => run(api.checkField(props.id, field.id), field.id)
 
 function onApprove() {
   if (approved.value) return
@@ -177,7 +193,7 @@ async function confirmApprove() {
       <div class="head-text">
         <nav aria-label="Breadcrumb" class="crumbs"><RouterLink to="/">Cases</RouterLink><span>/</span><span class="mono">{{ kase.id }}</span></nav>
         <h1 class="display">{{ fields.find((f) => f.id === 'full_name')?.value || kase.id }}</h1>
-        <p class="muted meta">{{ kase.customer_type }} · {{ kase.documents.length }} documents · questionnaire v1 (placeholder)</p>
+        <p class="muted meta">{{ kase.customer_type }} · {{ kase.documents.length }} document{{ kase.documents.length === 1 ? '' : 's' }} · questionnaire v1 (placeholder)</p>
       </div>
       <ol class="steps" aria-label="Case progress">
         <li v-for="(s, i) in steps" :key="s.label" :class="s.state" :aria-current="s.state === 'current' ? 'step' : undefined">
@@ -190,6 +206,8 @@ async function confirmApprove() {
 
     <p v-if="error" role="alert" class="alert alert-error">{{ error }}</p>
 
+    <p v-for="w in kase.warnings" :key="w" class="alert alert-warn">{{ w }}</p>
+
     <section class="card status" aria-label="Review status">
       <div class="progress">
         <div><span class="big">{{ counts.ready }}</span> <span class="muted">of {{ counts.total }} fields ready</span></div>
@@ -201,17 +219,18 @@ async function confirmApprove() {
         </button>
       </div>
       <div class="actions">
-        <button :class="['btn', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
+        <button v-if="!approved" :class="['btn', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
         <button v-if="approved" class="btn btn-success">Approved</button>
         <button v-else-if="canApprove" class="btn btn-primary" @click="onApprove">Approve</button>
-        <button v-else class="btn btn-dark" @click="onApprove">Resolve {{ counts.open }} open fields</button>
+        <button v-else-if="rejected" class="btn btn-dark" @click="onApprove">Correct {{ rejected }} rejected value{{ rejected === 1 ? '' : 's' }}</button>
+        <button v-else class="btn btn-dark" @click="onApprove">Resolve {{ counts.open }} open field{{ counts.open === 1 ? '' : 's' }}</button>
       </div>
     </section>
 
     <section v-if="confirming && !approved" class="card confirm" role="dialog" aria-labelledby="confirm-title">
       <div>
         <p id="confirm-title" class="title">Approve case {{ kase.id }}?</p>
-        <p class="muted">{{ counts.total }} fields · {{ edits }} edits · {{ confirms }} confirmed by you. The questionnaire is locked after approval.</p>
+        <p class="muted">{{ counts.total }} fields · {{ edits }} edit{{ edits === 1 ? '' : 's' }} · {{ confirms }} confirmed by you. The questionnaire is locked after approval.</p>
       </div>
       <div class="actions">
         <button class="btn" @click="confirming = false">Back to review</button>
@@ -219,10 +238,11 @@ async function confirmApprove() {
       </div>
     </section>
 
-    <div v-if="approved" role="status" class="alert alert-ok done">
+    <div v-if="approved" role="status" class="alert alert-ok approved-bar">
       <span><strong>Approved and locked.</strong> The filled questionnaire and its audit log are ready.</span>
       <span class="links">
-        <a :href="api.exportCsvUrl(kase.id)">Download CSV</a>
+        <a :href="api.exportDocxUrl(kase.id)">Download Word form</a>
+        <a :href="api.exportCsvUrl(kase.id)">CSV</a>
         <a :href="api.exportUrl(kase.id)" target="_blank" rel="noopener noreferrer">JSON with sources</a>
       </span>
     </div>
@@ -233,7 +253,7 @@ async function confirmApprove() {
           <h2 class="title">Source documents</h2>
           <div class="seg" role="group" aria-label="Documents">
             <button v-for="d in kase.documents" :key="d.name" :aria-pressed="String(d.name === activeDoc)" @click="activeDoc = d.name">
-              {{ DOC_LABEL[d.doc_type] || d.name }}
+              {{ docLabel(d) }}
             </button>
           </div>
           <div v-if="doc" class="page">
@@ -302,7 +322,7 @@ async function confirmApprove() {
               <span :class="f.value ? 'filled' : 'open'">{{ f.value || 'Open' }}</span>
             </div>
           </div>
-          <p class="muted small">Every value links to its source in the audit log. Edits stay possible until the case is approved.</p>
+          <p v-if="!approved" class="muted small">Edits stay possible until the case is approved.</p>
         </article>
       </section>
     </div>
@@ -339,9 +359,9 @@ async function confirmApprove() {
 
 .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); border-color: var(--ink); }
 .confirm p + p { margin-top: var(--space-1); font-size: var(--text-md); }
-.done { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-radius: var(--radius-lg); }
+.approved-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-radius: var(--radius-lg); }
 .links { display: flex; gap: var(--space-5); }
-.done a { color: var(--ok-ink); font-weight: 600; }
+.approved-bar a { color: var(--ok-ink); font-weight: 600; }
 
 .columns { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
 .side { flex: 1 1 400px; min-width: 0; }

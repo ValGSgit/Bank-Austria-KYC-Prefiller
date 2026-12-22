@@ -21,9 +21,9 @@
   --radius-pill: 999px;
 
   /* type */
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-serif: 'Source Serif 4', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
@@ -151,4 +151,5 @@ button:focus-visible, a:focus-visible, label:focus-within { outline: 2px solid v
 
 .alert { padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); font-size: var(--text-md); }
 .alert-error { background: var(--error-bg); color: var(--error-ink); }
+.alert-warn { background: var(--flag-bg); color: var(--flag-ink); }
 .alert-ok { background: var(--ok-bg); color: var(--ok-ink); border: 1px solid var(--ok-line); }

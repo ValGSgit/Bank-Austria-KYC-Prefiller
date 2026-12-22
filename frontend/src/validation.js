@@ -5,7 +5,7 @@ const FORMATS = {
   date: [/^\d{2}\.\d{2}\.\d{4}$/, 'Use the format DD.MM.YYYY.'],
   id_document: [/^[A-Z0-9]{6,12}$/, 'Use 6 to 12 capital letters or digits, no spaces.'],
   yes_no: [/^(Yes|No)$/i, 'Answer Yes or No.'],
-  name: [/^[\p{L}\p{N}_' .,-]+$/u, 'Use letters, spaces, apostrophes, hyphens and dots only.'],
+  name: [/^[\p{L}\p{M}' .,\u2019-]+$/u, 'Use letters, spaces, apostrophes, hyphens and dots only.'],
 }
 
 function realDate(v) {
@@ -15,7 +15,8 @@ function realDate(v) {
 }
 
 export function checkFormat(field, raw) {
-  const value = raw.trim().replace(/\s+/g, ' ')
+  // Same cleaning as the API: whitespace collapsed, hidden characters removed.
+  const value = raw.normalize('NFC').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
   if (!value) return ''
   if (field.max_length && value.length > field.max_length) return `Too long: at most ${field.max_length} characters.`
   const rule = FORMATS[field.format]
@@ -54,6 +55,10 @@ export async function checkFiles(files, limits) {
       else if (kind === 'other' && ext !== '.txt') problem = 'Not a supported document. Use PDF.'
     }
     results.push({ file, problem })
+  }
+  const total = files.reduce((n, f) => n + f.size, 0)
+  if (limits?.max_request_bytes && total > limits.max_request_bytes * 0.99) {
+    results.forEach((r) => { r.problem ||= `All documents together are larger than ${Math.round(limits.max_request_bytes / 1024 / 1024)} MB.` })
   }
   if (limits?.max_files && files.length > limits.max_files) {
     results.forEach((r, i) => { if (i >= limits.max_files) r.problem = `Only ${limits.max_files} documents per case.` })

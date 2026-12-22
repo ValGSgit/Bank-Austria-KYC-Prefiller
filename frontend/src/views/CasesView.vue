@@ -120,7 +120,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
           <button class="btn btn-primary big-btn" :aria-disabled="String(!valid || busy)" @click="start">
             {{ busy ? 'Reading documents…' : '3 · Pre-fill questionnaire' }}
           </button>
-          <span class="muted small center">Documents stay inside the bank. Every value keeps a link to its source.</span>
+          <span class="muted small center">Files are deleted after reading. Every value keeps a link to its source.</span>
         </div>
       </section>
 

@@ -3,6 +3,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import CasesView from './views/CasesView.vue'
 import ReviewView from './views/ReviewView.vue'
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource-variable/source-serif-4/wght.css'
+import '@fontsource-variable/jetbrains-mono/wght.css'
 import './style.css'
 
 const router = createRouter({

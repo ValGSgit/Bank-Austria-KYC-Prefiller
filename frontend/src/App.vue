@@ -14,7 +14,7 @@
 <style scoped>
 .topbar { background: var(--header); color: #fff; border-bottom: 3px solid var(--brand); }
 .topbar-inner {
-  max-width: 1360px; margin: 0 auto; padding: 0 var(--space-8); min-height: 60px; box-sizing: border-box;
+  max-width: 1360px; margin: 0 auto; padding: var(--space-3) var(--space-8); min-height: 60px; box-sizing: border-box;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4);
 }
 .brand { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
@@ -26,4 +26,5 @@
   width: 32px; height: 32px; border-radius: 50%; background: #3a3a3c; color: #fff;
   display: flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600;
 }
+@media (max-width: 640px) { .topbar-inner { padding: var(--space-3) var(--space-5); } }
 </style>
