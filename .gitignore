@@ -12,4 +12,5 @@ real-data/
 # pilot data and secrets
 *.db
 *.db-*
+*.db.lock
 *.key
