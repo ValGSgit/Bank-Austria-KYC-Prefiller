@@ -14,7 +14,7 @@
 3. Before pushing, run:
    ```bash
    cd backend && pytest
-   cd frontend && npm run build
+   cd frontend && npm test && npm run build
    ```
 4. Open a pull request. CI must be green before merging.
 
