@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import Demo from './Demo.vue'
+import Demo from './DemoPage.vue'
 import SamplePicker from './SamplePicker.vue'
 import CasesView from '../src/views/CasesView.vue'
 import ReviewView from '../src/views/ReviewView.vue'
@@ -37,7 +37,7 @@ useDownload(async (getBlob, filename) => {
     await allowed.save({ filename, data: await getBlob() })
   } catch (e) {
     if (e.code === 'declined') return
-    throw new Error(e.code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser to download.' : `The file was not saved (${e.code || e.message}).`)
+    throw new Error(e.code === 'host_unavailable' ? 'This app cannot save files. Open the page in a browser to download.' : `The file was not saved (${e.code || e.message}).`, { cause: e })
   }
 })
 

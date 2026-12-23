@@ -1,0 +1,36 @@
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 160
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import order, naming, modern syntax, likely bugs, simplifications, security, unused arguments, exceptions, performance, complexity
+select = ["F", "E", "W", "I", "N", "UP", "B", "SIM", "S", "ARG", "TRY", "PERF", "C90", "RUF"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # typographic characters such as – and ’ are meant
+    "N818",                        # Tampered and UploadRejected say what happened without the word Error
+    "S608",                        # table names in SQL are constants of store.py; values are always bound
+    "TRY003",                      # messages belong where the error is raised
+    "S603", "S607",                # Tesseract is started without a shell, with fixed arguments
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "ARG", "N"]
+"scripts/*" = ["S"]                # tools for developers, on made-up data
+
+[tool.mypy]
+python_version = "3.13"
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2.*", "onnxruntime.*", "scipy.*", "docx.*", "reportlab.*"]
+ignore_missing_imports = true

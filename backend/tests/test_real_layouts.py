@@ -9,11 +9,13 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app import reader
 from app.pipeline import run_pipeline
-from app.pipeline.extract import extract_rules, printed_date
-from app.pipeline.read import Line, classify
-from scripts import measure_scans, realistic  # measure_scans registers the font
+from app.pipeline.extract import dates_in, extract_rules
+from app.pipeline.read import Line, Piece, Word, classify
+from app.reader.ocr import _compared
+from app.reader.photo import even_light, find_page, lay_flat, share_inside
+from app.reader.text_model import Box, Reading
+from scripts import realistic
 from scripts.make_samples import scan
 
 LETTERS = json.loads((Path(__file__).parent / "letters.json").read_text(encoding="utf-8"))
@@ -54,7 +56,7 @@ def test_address_from_boxes_on_a_scan_is_always_checked(tmp_path):
     assert f["address"].status.value == "flagged" and "several boxes" in f["address"].note
 
 
-@pytest.mark.parametrize("letter", LETTERS, ids=lambda l: l["full_name"])
+@pytest.mark.parametrize("letter", LETTERS, ids=lambda line: line["full_name"])
 def test_letters_never_look_certain(letter):
     kind = classify("x.pdf", "\n".join(letter["text"]))
     assert kind == "payslip"
@@ -73,7 +75,7 @@ def test_letters_are_mostly_right():
 @pytest.mark.parametrize("raw, expected", [("05.06.2003", "05.06.2003"), ("05 06 2003", "05.06.2003"), ("05 JUN 2003", "05.06.2003"),
                                            ("05 MÄR/MAR 2003", "05.03.2003"), ("05 XYZ 2003", None), ("soon", None)])
 def test_printed_dates(raw, expected):
-    assert printed_date(raw) == expected
+    assert [date for _, date in dates_in(raw)] == ([expected] if expected else [])
 
 
 def test_phone_photo_of_a_whole_case(tmp_path):
@@ -83,27 +85,56 @@ def test_phone_photo_of_a_whole_case(tmp_path):
     assert len(wrong) <= 1 and all(f[k].status.value != "auto" for k in wrong)
 
 
-def test_page_is_cut_out_of_a_photo_but_a_scan_is_left_alone():
+def test_page_is_found_in_a_photo_but_not_in_a_scan():
     pdf = realistic.meldezettel(PERSON)
-    picture = Image.open(io.BytesIO(realistic.photo(pdf, 3))).convert("L")
-    page = reader._cut_out_page(picture)
-    assert page is not picture and abs(page.height / page.width - 297 / 210) < 0.12
+    picture = Image.open(io.BytesIO(realistic.photo(pdf, 3)))
+    page = lay_flat(picture, find_page(picture))
+    assert abs(page.height / page.width - 297 / 210) < 0.12
     scanned = Image.open(io.BytesIO(scan(pdf, 3))).convert("L")
-    assert reader._cut_out_page(scanned) is scanned and reader._even_light(scanned) is scanned
+    assert find_page(scanned) is None and even_light(scanned) is scanned
+
+
+def compared(first: str, second: str) -> Piece:
+    places = tuple((i + 0.5) / len(first) for i in range(len(first)))
+    return _compared(Image.new("L", (1000, 1400), 255), Box(100, 140, 300, 170), Reading(first, places, 0.99), second)[1]
 
 
 def test_engines_that_disagree_lower_the_confidence():
-    class Other:
-        def read(self, strip):
-            return "Žofia Novák"
-
-    row = {"text": "Zofia Novak", "words": [["Zofia", 0.1, 0.2, 0.1, 0.12], ["Novak", 0.205, 0.3, 0.1, 0.12]], "box": [0.1, 0.1, 0.3, 0.12], "conf": 0.96}
-    reader._read_twice(Image.new("L", (1000, 1400), 255), [row], Other())
-    assert row["text"] == "Žofia Novák" and row["others"] == ["Zofia Novak"] and row["conf"] <= 0.6
-    assert [w[0] for w in row["words"]] == ["Žofia", "Novák"]
+    differs = compared("Žofia Novák", "Zofia Novak")
+    assert [w.text for w in differs.words] == ["Žofia", "Novák"] and differs.other == "Zofia Novak" and differs.confidence <= 0.6
+    assert compared("Žofia Novák", "").confidence <= 0.6
 
 
 def test_lost_spaces_are_put_back():
-    assert reader._divide("1230Wien", ["1230", "Wien"]) == ["1230", "Wien"]
-    assert reader._divide("Größwang", ["Grö", "wang"])  # another cut, but nothing is lost
-    assert "".join(reader._divide("Größwang", ["Grö", "wang"])) == "Größwang"
+    agrees = compared("1230Wien", "1230 Wien")
+    assert [w.text for w in agrees.words] == ["1230", "Wien"] and agrees.confidence > 0.9
+    postal, city = agrees.words
+    assert 0.1 <= postal.x0 < postal.x1 <= city.x0 + 0.02 and city.x1 <= 0.3
+
+
+def test_text_outside_the_page_means_it_is_not_the_page():
+    corners = [(10, 10), (90, 10), (90, 90), (10, 90)]
+    assert share_inside(corners, [(50, 50), (20, 80)]) == 1 and share_inside(corners, [(50, 50), (95, 50)]) == 0.5 and share_inside(corners, []) == 0
+
+
+def test_translated_label_between_label_and_value():
+    """ID cards print the label, below it the same in other languages, and then the value."""
+    def line(number: int, y: float, *words: tuple[str, float]) -> Line:
+        pieces = tuple(Piece((Word(text, x, x + 0.01 * len(text)),)) for text, x in words)
+        return Line("card.pdf", "passport", 1, number, " ".join(t for t, _ in words), (0.1, y, 0.9, y + 0.02), pieces)
+    card = [line(1, 0.10, ("Gültig", 0.10), ("bis", 0.165), ("Geburtsdatum", 0.50)), line(2, 0.13, ("/Expiry", 0.10), ("/Birth", 0.50)),
+            line(3, 0.16, ("28.04.2033", 0.10), ("03.10.1982", 0.50))]
+    assert {c.field: c.value for c in extract_rules(card)} == {"id_expiry": "28.04.2033", "dob": "03.10.1982"}
+
+
+def test_numbered_points_of_a_dienstzettel(tmp_path):
+    file = tmp_path / "dienstzettel.txt"
+    file.write_text(
+        "Dienstzettel\n"
+        "1. Name und Anschrift des Arbeitgebers: Muster AG, Industriestraße 5, 1230 Wien\n"
+        "2. Name und Anschrift des Arbeitnehmers: Jörg Weiß, Am Hof 3, 1010 Wien\n"
+        "3. Beginn des Dienstverhältnisses: 01.04.2021\n"
+        "8. Vorgesehene Verwendung (Tätigkeit): Tischler\n", encoding="utf-8")
+    fields = {f.id: f.value for f in run_pipeline([file]).fields}
+    assert (fields["full_name"], fields["employer"], fields["occupation"]) == ("Jörg Weiß", "Muster AG", "Tischler")
+    assert fields["address"] == "Am Hof 3, 1010 Wien"

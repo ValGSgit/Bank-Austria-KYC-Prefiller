@@ -24,10 +24,10 @@ Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encr
 
 ## Where we would look first
 
-1. `backend/app/reader.py`: opens hostile files with PDFium, Pillow and Tesseract. Can a file get out of the process, reach data, or block the service?
+1. `backend/app/reader`: opens hostile files with PDFium, Pillow and Tesseract. Can a file get out of the process, reach data, or block the service?
 2. `backend/app/auth.py`: sessions, the lock after five tries, the header against requests from other websites.
 3. `backend/app/crypto.py` and `store.py`: record header, binding of records to their place, key rotation.
-4. `backend/app/main.py`: does every route check the session, the case state and the input?
+4. `backend/app/routes`: does every route check the session, the case state and the input?
 5. `deploy/nginx.conf`.
 
 ## What has been tried (23 Dec 2026)
@@ -36,7 +36,7 @@ Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encr
 | --- | --- | --- |
 | `scripts.fuzz_uploads` | 129 damaged or hostile files | At first 6 ended the reader without a clear reason; fixed. Now all are read or refused properly |
 | Schemathesis 4.36 | 511 generated requests to 11 of 14 routes (not sign-in) | No server error. 15 answers are missing from the generated API description |
-| Bandit | All Python code | Nothing to fix. It points at SQL built from text in `store.py`: only fixed table names are inserted there |
+| Bandit, now as Ruff rules on every push | All Python code | Nothing to fix. It points at SQL built from text in `store.py`: only fixed table names are inserted there |
 | Gitleaks 8.28 | Files and full history | One hit, a dummy key in `tests/test_vault.py` |
 | pip-audit, npm audit | All dependencies, on every push | One known exception, explained in SECURITY.md |
 | `scripts.check_gateway` | Pilot setup end to end | All checks pass. It led to three fixes in the example gateway |

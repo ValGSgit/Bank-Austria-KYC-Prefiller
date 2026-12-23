@@ -34,7 +34,7 @@ No certification is claimed. On 23 Dec 2026 a complete case went through NGINX 1
 
 ## Opening documents
 
-PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader.py`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input and limited in size. Before opening a file it gives up network access for good (Linux; where the system does not allow that, the application logs a warning). It still runs under the same account, so production should give it its own container.
+PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input and limited in size. Before opening a file it gives up network access for good (Linux; where the system does not allow that, the application logs a warning). It still runs under the same account, so production should give it its own container.
 
 - **Hidden text.** A PDF can store other text than it shows. Every page is also read from its picture; a value the picture does not show is flagged.
 - **Damaged files.** `python -m scripts.fuzz_uploads` feeds damaged and hostile files to the reader; each must be read or refused with a clear reason.

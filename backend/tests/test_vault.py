@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 
 from app import auth, settings
 from app.crypto import HEADER, Tampered, Vault, WrongKey, new_master_key
-from app.main import app, store
+from app.main import app
 from app.models import AuditEntry, Case
+from app.state import store
 from app.store import CaseStore, open_store
 
 KEY = new_master_key()
@@ -75,19 +76,17 @@ def test_changed_and_swapped_records_are_refused(tmp_path):
 def test_history_cannot_be_rewritten_even_from_inside(change):
     s = CaseStore(Vault(KEY, "bank"))
     s.add(case())
-    with pytest.raises(Tampered):
-        with s.edit("KYC-0142") as c:
-            change(c.audit)
+    with pytest.raises(Tampered), s.edit("KYC-0142") as c:
+        change(c.audit)
     assert [a.action for a in s.get("KYC-0142").audit] == ["one", "two"]
 
 
 def test_failed_change_is_not_saved():
     s = CaseStore(Vault(KEY, "bank"))
     s.add(case())
-    with pytest.raises(RuntimeError):
-        with s.edit("KYC-0142") as c:
-            c.status = "approved"
-            raise RuntimeError
+    with pytest.raises(RuntimeError), s.edit("KYC-0142") as c:
+        c.status = "approved"
+        raise RuntimeError
     assert s.get("KYC-0142").status == "in_review"
 
 
@@ -225,5 +224,6 @@ def test_requests_from_other_websites_are_refused():
     foreign = TestClient(app)
     assert foreign.patch("/api/cases/KYC-0142/fields/pep", json={"value": "No"}).status_code == 403
     assert foreign.post("/api/cases/KYC-0142/approve").status_code == 403
-    r = foreign.options("/api/cases", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "X-KYC"})
+    r = foreign.options("/api/cases", headers={
+        "Origin": "https://evil.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "X-KYC"})
     assert r.status_code == 400

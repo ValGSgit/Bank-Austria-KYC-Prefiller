@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:demo": "vite build --config demo/vite.config.js",
     "preview": "vite preview",
+    "lint": "eslint .",
     "test": "node --test"
   },
   "dependencies": {
@@ -18,7 +19,11 @@
     "vue-router": "^4.4.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-vue": "^6.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.14.0",
+    "globals": "^17.15.1",
     "vite": "^8.4.5"
   },
   "license": "MIT"

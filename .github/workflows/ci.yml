@@ -19,7 +19,7 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch -q --depth=1 origin "${{ github.sha }}"
           git checkout -q --detach FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       - name: Install OCR and a font with all European letters
@@ -29,6 +29,8 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
       # CVE-2026-137940 is in ImageMath with TIFF images. This app uses neither (see SECURITY.md). Remove once Pillow has a fix.
       - run: pipx run pip-audit -r requirements.txt --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+      - run: ruff check .
+      - run: mypy app
       - run: python -m scripts.get_ocr_model
       - run: pytest -q
       - run: python -m scripts.fuzz_uploads 40
@@ -47,11 +49,12 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch -q --depth=1 origin "${{ github.sha }}"
           git checkout -q --detach FETCH_HEAD
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npm run build:demo
@@ -67,10 +70,10 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch -q --depth=1 origin "${{ github.sha }}"
           git checkout -q --detach FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-deu

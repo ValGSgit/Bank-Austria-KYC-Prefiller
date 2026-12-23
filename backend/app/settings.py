@@ -44,4 +44,5 @@ CUSTOMER_TYPES = ("New private customer", "Existing customer, change of details"
 
 # Which questionnaire each customer type gets: app/config/<name>.json and app/templates/<name>.docx and/or .pdf
 _NEW = os.environ.get("KYC_QUESTIONNAIRE", "private_customer_v1")
-QUESTIONNAIRES = dict(zip(CUSTOMER_TYPES, (_NEW, os.environ.get("KYC_QUESTIONNAIRE_CHANGES", _NEW))))
+QUESTIONNAIRES = dict(zip(CUSTOMER_TYPES, (_NEW, os.environ.get("KYC_QUESTIONNAIRE_CHANGES", _NEW)), strict=True))
+QUESTIONNAIRE = QUESTIONNAIRES[CUSTOMER_TYPES[0]]

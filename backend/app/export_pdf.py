@@ -11,7 +11,6 @@ import io
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import BooleanObject, NameObject
 
 from .export_docx import TEMPLATES
 
@@ -34,7 +33,7 @@ def fill_pdf(name: str, values: dict[str, str]) -> bytes:
     for page in writer.pages:
         writer.update_page_form_field_values(page, values, auto_regenerate=False)
     # Viewers draw the values again, so they look right after an edit too.
-    writer.root_object["/AcroForm"][NameObject("/NeedAppearances")] = BooleanObject(True)
+    writer.set_need_appearances_writer(True)
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()

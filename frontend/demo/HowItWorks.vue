@@ -1,5 +1,7 @@
 <script setup>
-import { computed, ref, shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
+import CloseUp from '../src/components/CloseUp.vue'
+import { markStyle } from '../src/close-up.js'
 import { fullReading, pageImage } from './data.js'
 
 const EXAMPLES = [
@@ -11,20 +13,9 @@ const EXAMPLES = [
   { label: 'Another person', sample: 'problem', field: 'full_name' },
 ]
 const chosen = shallowRef(EXAMPLES[0])
-const shape = ref(1.414)
 
 const field = computed(() => fullReading(chosen.value.sample).case.fields.find((f) => f.id === chosen.value.field))
 const image = computed(() => pageImage(chosen.value.sample, field.value.source.document, field.value.source.page))
-const view = computed(() => {
-  const [x0, y0, x1, y1] = field.value.source.box
-  const x = Math.max(0, x0 - 0.02), y = Math.max(0, y0 - 0.004)
-  const w = Math.min(1 - x, x1 - x0 + 0.04), h = Math.min(1 - y, y1 - y0 + 0.008)
-  return {
-    mark: { left: `${x * 100}%`, top: `${(y - 0.004) * 100}%`, width: `${w * 100}%`, height: `${(h + 0.008) * 100}%` },
-    frame: { aspectRatio: `${w / (h * shape.value)}` },
-    crop: { width: `${100 / w}%`, left: `${(-x / w) * 100}%`, transform: `translateY(${-y * 100}%)` },
-  }
-})
 const ok = computed(() => field.value.status === 'auto')
 const DOC = { passport: 'passport', meldezettel: 'Meldezettel', payslip: 'payslip' }
 const isPhoto = computed(() => chosen.value.sample === 'photo')
@@ -47,15 +38,15 @@ const isPhoto = computed(() => chosen.value.sample === 'photo')
         <li>
           <h3>Find the line on the page</h3>
           <div class="sheet"><div class="whole">
-            <img :src="image" :alt="`Sample ${DOC[field.source.doc_type]}`" @load="shape = $event.target.naturalHeight / $event.target.naturalWidth" />
-            <span class="mark" :style="view.mark"></span>
+            <img :src="image" :alt="`Sample ${DOC[field.source.doc_type]}`" />
+            <span class="mark" :style="markStyle(field.source.box)"></span>
           </div></div>
           <p v-if="isPhoto">The photo was taken at an angle and had a shadow. The service found the page, laid it flat and evened the light.</p>
           <p class="fine">Made-up {{ DOC[field.source.doc_type] }}, page {{ field.source.page }}, line {{ field.source.line }}</p>
         </li>
         <li>
           <h3>Read it</h3>
-          <div class="crop" :style="view.frame"><img :src="image" alt="The line, enlarged" :style="view.crop" /></div>
+          <CloseUp :page="image" :box="field.source.box" />
           <p>Text the service got: <span class="read">{{ field.source.text }}</span></p>
         </li>
         <li>
@@ -99,8 +90,6 @@ h3::before { content: counter(step) '  '; color: var(--brand); white-space: pre;
 .sheet { max-height: 260px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .sheet img { display: block; width: 100%; height: auto; }
 .mark { position: absolute; box-sizing: border-box; border: 2px solid var(--flag-line); border-radius: 4px; background: rgba(255, 213, 79, 0.25); }
-.crop { position: relative; overflow: hidden; border: 2px solid var(--flag-line); border-radius: var(--radius-sm); }
-.crop img { position: absolute; top: 0; height: auto; max-width: none; }
 .read { font-family: var(--font-mono); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .result { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--field-line); border-radius: var(--radius-md); }
 .result strong { display: block; font-weight: 600; }

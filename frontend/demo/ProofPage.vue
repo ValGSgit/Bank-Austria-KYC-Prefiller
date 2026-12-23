@@ -3,13 +3,16 @@ import proof from './recorded/proof.json'
 
 const all = Object.values(proof.tests).flat()
 const sum = (key) => proof.levels.reduce((n, l) => n + l[key], 0)
-const values = sum('values'), silent = sum('silent'), wrong = sum('flagged') + silent
+const own = { values: sum('values'), silent: sum('silent') }
+const total = proof.public.find((r) => r.name === 'All')
 const share = (n, l) => `${Math.round((100 * n) / l.values)}%`
+const whole = (n) => `${Math.round(n)}%`
+const percent = (row, key) => (row === total ? `${row[key].toFixed(1)}%` : whole(row[key])) // exact in the last row, so that it adds up
 const LAYOUTS = [['real', 'Laid out like real documents'], ['simple', 'Simple layout, one value per line']]
 const FILE = { PDF: 'PDF', 'good scan': 'Good scan', 'typical scan': 'Typical scan', 'poor scan': 'Poor scan', 'phone photo': 'Phone photo', 'bad phone photo': 'Bad phone photo' }
 
 const CHOICES = [
-  ['Reading scans', 'Two free engines together', 'Alone, the old one read 97% of the words. The new one read 99.7%, but needs 4 seconds a page. Combined it takes about one, and they check each other.'],
+  ['Reading scans', 'Two free engines together', 'The new one finds and reads the lines, the old one reads them again. An earlier version did it the other way round: fine on my own samples, but only 6% right on pictures made by others.'],
   ['Letters from employers', 'Fixed rules', 'On 16 unseen letters the rules got 45 of 48 values, the best free language tool 26.'],
   ['Protected connection', 'NGINX', 'It ran the whole app over the post-quantum connection. Caddy did too, but uses more memory and cannot slow down password guessing by itself.'],
   ['PDF forms', 'pypdf', 'Free for use in a bank. The best-known alternative has a licence that does not fit.'],
@@ -20,8 +23,9 @@ const GROUPS = {
   security: 'Uploads, input and access', vault: 'Encryption, sign-in and audit log', llm: 'Limits on a language model', tls_check: 'Connection check',
 }
 const NOT_PROVEN = [
-  ['Real documents', 'Everything here is made up. The layouts now follow the official forms, but real passports have patterned backgrounds and laminate.'],
-  ['Handwriting', 'Not supported. With a handwriting font, 15 of 36 values were right. All of them went to a person.'],
+  ['Real documents', 'The public ID documents have invented people and were placed into photos by computer. Real ones have laminate, holograms and reflections.'],
+  ['Austrian Meldezettel and payslips', 'I found no public pictures of them. They are only tested with my own made-up ones.'],
+  ['Handwriting', 'Not supported.'],
   ['The bank’s own questionnaire', 'A tool now prepares a Word or PDF form in minutes. It still needs the bank’s version.'],
   ['A language model', 'A very small real one ran through the app and found nothing useful. Bigger ones could not be downloaded here. It stays switched off.'],
   ['An independent security review', 'Automatic tools found small problems, now fixed. A review by someone else is still needed before real customer data.'],
@@ -32,14 +36,36 @@ const NOT_PROVEN = [
 <template>
   <main class="wrap stack text-page">
     <header>
-      <h1 class="display">{{ silent }} of {{ values.toLocaleString('en') }} values were wrong without a warning</h1>
-      <p class="lead">{{ wrong }} values were wrong or empty. The service sent every one of them to a person. Measured on made-up documents on {{ proof.date }}.</p>
+      <h1 class="display">On pictures made by others, {{ whole(total.auto + total.check) }} of the values were right</h1>
+      <p class="lead">Every wrong or empty value was sent to a person. Measured on {{ proof.date }}, on {{ total.values }} values the service had never seen.</p>
     </header>
 
     <section class="card">
-      <h2>How well scans are read</h2>
+      <h2>Photographed ID documents</h2>
       <table>
-        <thead><tr><th scope="col"></th><th scope="col">Right, filled in</th><th scope="col">Right, to check</th><th scope="col">Wrong, warned</th><th scope="col">Wrong, no warning</th></tr></thead>
+        <thead><tr><th scope="col"></th><th scope="col">Right, filled in</th><th scope="col">Right, to check</th><th scope="col">Wrong or empty, warned</th><th scope="col">Wrong, no warning</th></tr></thead>
+        <tbody>
+          <tr v-for="r in proof.public" :key="r.name" :class="{ total: r === total }">
+            <th scope="row">{{ r.name }}</th><td>{{ percent(r, 'auto') }}</td><td>{{ percent(r, 'check') }}</td><td>{{ percent(r, 'flagged') }}</td><td class="key">{{ whole(r.silent) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="fine">Public test set DocXPand-25k by QuickSign, for non-commercial use: invented people and countries, placed into real photos. I improved the service on one part and used this other part once, at the end. Zero of {{ total.values }} is a good sign, not a guarantee: the true share can still be close to 1%.</p>
+      <p class="fine">In {{ total.contradictions }} more cases the document contradicts itself. All were flagged.</p>
+    </section>
+
+    <section class="card">
+      <h2>Finding the page in a phone photo</h2>
+      <p>The service cut out the page correctly in {{ whole(proof.pages.found) }} of {{ proof.pages.frames }} real photos and chose a wrong area in {{ whole(proof.pages.wrong) }}. The rest it reads as they are.</p>
+      <p>It works well on an empty, darker table. Between other papers it does not.</p>
+      <p class="fine">Public test set SmartDoc 2015, CC BY 4.0.</p>
+    </section>
+
+    <section class="card">
+      <h2>My own made-up documents</h2>
+      <p class="own">All eight values of a customer from passport, Meldezettel and payslip. {{ own.silent }} of {{ own.values.toLocaleString('en') }} were wrong without a warning. These are easier, because I wrote both the rules and the samples.</p>
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">Right, filled in</th><th scope="col">Right, to check</th><th scope="col">Wrong or empty, warned</th><th scope="col">Wrong, no warning</th></tr></thead>
         <tbody v-for="[id, title] in LAYOUTS" :key="id">
           <tr class="group"><th colspan="5" scope="rowgroup">{{ title }}</th></tr>
           <tr v-for="l in proof.levels.filter((x) => x.layout === id)" :key="l.file">
@@ -83,6 +109,8 @@ th, td { padding: var(--space-3) var(--space-1); border-bottom: 1px solid var(--
 th:first-child { text-align: left; font-weight: 500; padding-left: 0; }
 thead th { font-size: var(--text-sm); font-weight: 600; }
 thead th { font-size: 11px !important; line-height: 1.25; }
+.total th, .total td { font-weight: 700; border-bottom: 0; }
+.own { margin-bottom: var(--space-3); }
 .group th { padding-top: var(--space-5); font-weight: 700 !important; }
 tbody th { font-weight: 500; }
 .key { font-weight: 700; color: var(--ok-ink); }

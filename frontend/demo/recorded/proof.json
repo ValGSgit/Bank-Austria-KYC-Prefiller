@@ -251,6 +251,22 @@
     "passed": true
    },
    {
+    "name": "Long numbers and larger cards",
+    "passed": true
+   },
+   {
+    "name": "A heading in capitals is not a code line",
+    "passed": true
+   },
+   {
+    "name": "Unknown title with a zone is a passport",
+    "passed": true
+   },
+   {
+    "name": "Names from other countries are always checked",
+    "passed": true
+   },
+   {
     "name": "Scan without a second source is never filled silently",
     "passed": true
    },
@@ -477,7 +493,7 @@
     "passed": true
    },
    {
-    "name": "Page is cut out of a photo but a scan is left alone",
+    "name": "Page is found in a photo but not in a scan",
     "passed": true
    },
    {
@@ -486,6 +502,18 @@
    },
    {
     "name": "Lost spaces are put back",
+    "passed": true
+   },
+   {
+    "name": "Text outside the page means it is not the page",
+    "passed": true
+   },
+   {
+    "name": "Translated label between label and value",
+    "passed": true
+   },
+   {
+    "name": "Numbered points of a dienstzettel",
     "passed": true
    }
   ],
@@ -792,107 +820,178 @@
    }
   ]
  },
+ "frontend": {
+  "passed": 27,
+  "failed": 0
+ },
+ "public": [
+  {
+   "name": "ID card, German style",
+   "values": 47,
+   "auto": 44.7,
+   "check": 27.7,
+   "flagged": 27.7,
+   "silent": 0.0,
+   "contradictions": 13
+  },
+  {
+   "name": "ID card, English style",
+   "values": 53,
+   "auto": 47.2,
+   "check": 30.2,
+   "flagged": 22.6,
+   "silent": 0.0,
+   "contradictions": 7
+  },
+  {
+   "name": "ID card, French style",
+   "values": 39,
+   "auto": 56.4,
+   "check": 41.0,
+   "flagged": 2.6,
+   "silent": 0.0,
+   "contradictions": 6
+  },
+  {
+   "name": "ID card, Spanish style",
+   "values": 52,
+   "auto": 48.1,
+   "check": 32.7,
+   "flagged": 19.3,
+   "silent": 0.0,
+   "contradictions": 8
+  },
+  {
+   "name": "Passport, French style",
+   "values": 52,
+   "auto": 59.6,
+   "check": 23.1,
+   "flagged": 17.3,
+   "silent": 0.0,
+   "contradictions": 8
+  },
+  {
+   "name": "Passport, Portuguese style",
+   "values": 51,
+   "auto": 66.7,
+   "check": 23.5,
+   "flagged": 9.8,
+   "silent": 0.0,
+   "contradictions": 9
+  },
+  {
+   "name": "Passport, Dutch style",
+   "values": 46,
+   "auto": 52.2,
+   "check": 23.9,
+   "flagged": 23.9,
+   "silent": 0.0,
+   "contradictions": 14
+  },
+  {
+   "name": "All",
+   "values": 340,
+   "auto": 53.5,
+   "check": 28.5,
+   "flagged": 18.0,
+   "silent": 0.0,
+   "contradictions": 65
+  }
+ ],
+ "pages": {
+  "frames": 120,
+  "found": 69.2,
+  "wrong": 5.8
+ },
  "levels": [
   {
    "layout": "simple",
    "file": "good scan",
    "values": 200,
    "customers": 25,
-   "seconds": 3.3,
-   "auto": 166,
-   "check": 32,
+   "seconds": 10.8,
+   "auto": 195,
+   "check": 3,
    "flagged": 2,
-   "silent": 0,
-   "wrong_names": 2
+   "silent": 0
   },
   {
    "layout": "simple",
    "file": "typical scan",
    "values": 200,
    "customers": 25,
-   "seconds": 2.0,
-   "auto": 178,
-   "check": 19,
+   "seconds": 11.3,
+   "auto": 196,
+   "check": 1,
    "flagged": 3,
-   "silent": 0,
-   "wrong_names": 3
+   "silent": 0
   },
   {
    "layout": "simple",
    "file": "poor scan",
    "values": 200,
    "customers": 25,
-   "seconds": 2.3,
-   "auto": 174,
-   "check": 24,
-   "flagged": 2,
-   "silent": 0,
-   "wrong_names": 2
+   "seconds": 11.5,
+   "auto": 193,
+   "check": 4,
+   "flagged": 3,
+   "silent": 0
   },
   {
    "layout": "real",
    "file": "PDF",
    "values": 200,
    "customers": 25,
-   "seconds": 1.0,
+   "seconds": 1.4,
    "auto": 173,
    "check": 25,
    "flagged": 2,
-   "silent": 0,
-   "wrong_names": 2
+   "silent": 0
   },
   {
    "layout": "real",
    "file": "typical scan",
    "values": 200,
    "customers": 25,
-   "seconds": 3.1,
-   "auto": 134,
-   "check": 63,
-   "flagged": 3,
-   "silent": 0,
-   "wrong_names": 1
+   "seconds": 11.5,
+   "auto": 146,
+   "check": 53,
+   "flagged": 1,
+   "silent": 0
   },
   {
    "layout": "real",
    "file": "poor scan",
    "values": 200,
    "customers": 25,
-   "seconds": 3.7,
-   "auto": 157,
-   "check": 36,
+   "seconds": 8.9,
+   "auto": 165,
+   "check": 28,
    "flagged": 7,
-   "silent": 0,
-   "wrong_names": 6
+   "silent": 0
   },
   {
    "layout": "real",
    "file": "phone photo",
    "values": 200,
    "customers": 25,
-   "seconds": 5.5,
-   "auto": 135,
-   "check": 60,
+   "seconds": 11.3,
+   "auto": 145,
+   "check": 50,
    "flagged": 5,
-   "silent": 0,
-   "wrong_names": 5
+   "silent": 0
   },
   {
    "layout": "real",
    "file": "bad phone photo",
    "values": 200,
    "customers": 25,
-   "seconds": 10.7,
-   "auto": 103,
-   "check": 66,
-   "flagged": 31,
-   "silent": 0,
-   "wrong_names": 5
+   "seconds": 11.4,
+   "auto": 128,
+   "check": 62,
+   "flagged": 10,
+   "silent": 0
   }
  ],
- "frontend": {
-  "passed": 27,
-  "failed": 0
- },
  "requests": 120
 }

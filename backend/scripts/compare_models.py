@@ -38,7 +38,8 @@ def score(name: str, find) -> None:
             else:
                 wrong += 1
                 unwarned += not c.note and c.method != "llm"
-    print(f"{name:32} right {right:3}   empty {empty:3}   wrong {wrong:3} ({unwarned} without a warning)   {(time.time() - started) / len(LETTERS):6.2f} s per letter")
+    seconds = (time.time() - started) / len(LETTERS)
+    print(f"{name:32} right {right:3}   empty {empty:3}   wrong {wrong:3} ({unwarned} without a warning)   {seconds:6.2f} s per letter")
 
 
 def main() -> None:

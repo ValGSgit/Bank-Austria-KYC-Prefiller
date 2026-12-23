@@ -23,16 +23,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
-
 from app.pipeline import run_pipeline
-from app.pipeline.mrz import name_key
-from scripts.make_samples import form_pdf, scan, zone
-from scripts.realistic import customer as realistic_customer, photo
-
-FONT = "DejaVuSans"  # has every European letter; the built-in PDF fonts do not
-pdfmetrics.registerFont(TTFont(FONT, "DejaVuSans.ttf"))
+from scripts.make_samples import FONT, form_pdf, scan, spelled, zone
+from scripts.realistic import customer as realistic_customer
+from scripts.realistic import photo
 
 FIRST = ["Jörg", "Žofia", "Anna Maria", "Günther", "Zoë", "François", "Björn", "Lukas", "Šárka", "Käthe", "José", "Mira"]
 LAST = ["Größwang", "Müller-Lüdenscheidt", "Yılmaz", "Süßmayr", "Novák", "Huber", "Öllinger", "Weiß", "Kovačević", "Gruber", "Płatek", "Bauer"]
@@ -45,14 +39,6 @@ SETS = {
     "real layout, PDF": ("real", None), "real layout, typical scan": ("real", TYPICAL), "real layout, poor scan": ("real", POOR),
     "real layout, phone photo": ("real", 1.0), "real layout, bad phone photo": ("real", 1.7),
 }
-
-
-def spelled(name: str) -> str:
-    return " ".join(name_key_ordered(name)).upper()
-
-
-def name_key_ordered(name: str) -> list[str]:
-    return [name_key(w)[0] if len(name_key(w)) == 1 else " ".join(name_key(w)) for w in name.replace("-", " ").split()]
 
 
 def customer(r: random.Random) -> tuple[dict, dict[str, bytes]]:
@@ -70,7 +56,8 @@ def customer(r: random.Random) -> tuple[dict, dict[str, bytes]]:
         "passport": form_pdf(["Reisepass / Passport", f"Name: {last}, {first}", "Nationality: ÖSTERREICH / AUSTRIA",
                               f"Date of birth: {t['dob']}", f"Passport no.: {t['id_number']}", f"Date of expiry: {t['id_expiry']}"], z, FONT),
         "meldezettel": form_pdf(["Meldebestätigung", f"Name: {last}, {first}", f"Geburtsdatum: {t['dob']}", f"Adresse: {t['address']}"], font=FONT),
-        "payslip": form_pdf(["Gehaltsabrechnung 11/2026", f"Dienstgeber: {t['employer']}", f"Dienstnehmer: {first} {last}", f"Tätigkeit: {t['occupation']}"], font=FONT),
+        "payslip": form_pdf(["Gehaltsabrechnung 11/2026", f"Dienstgeber: {t['employer']}", f"Dienstnehmer: {first} {last}",
+                             f"Tätigkeit: {t['occupation']}"], font=FONT),
     }
     return truth, docs
 

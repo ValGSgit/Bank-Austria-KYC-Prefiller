@@ -39,6 +39,7 @@ WORDING = {
     "pep": ["politisch exponierte person", "pep", "pep-status", "politically exposed person"],
 }
 FROM_CASE = {"case_id", "customer_type", "approved_by", "approved_on"}
+NEW_FIELD = {"section": "Other", "sources": [], "placeholder": "To be filled by staff", "format": "text", "max_length": 200}
 
 
 def _plain(text: str) -> str:
@@ -97,8 +98,8 @@ def main() -> None:
         taken.add(fid)
         ids.append(fid)
         if fid not in FROM_CASE:
-            fields.append({**KNOWN[fid], "label": label if label != fid else KNOWN[fid]["label"]} if known else
-                          {"id": fid, "label": label, "section": "Other", "sources": [], "placeholder": "To be filled by staff", "format": "text", "max_length": 200})
+            spec = KNOWN[fid] if known else NEW_FIELD | {"id": fid}
+            fields.append({**spec, "label": spec["label"] if known and label == fid else label})
         origin = "from the case" if fid in FROM_CASE else "pre-filled" if known and KNOWN[fid]["sources"] else "filled by staff"
         print(f"  {label[:44]:46}{fid:30}{origin}")
     ready = sum(1 for f in fields if f["sources"])
@@ -115,7 +116,7 @@ def main() -> None:
     target = TEMPLATES / f"{name}{path.suffix.lower()}"
     if word:
         doc, cells = word
-        for (_, cell), fid in zip(cells, ids):
+        for (_, cell), fid in zip(cells, ids, strict=True):
             cell.paragraphs[0].add_run("{{" + fid + "}}")
         doc.save(str(target))
     else:

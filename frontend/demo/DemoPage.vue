@@ -2,7 +2,7 @@
 import { nextTick, ref } from 'vue'
 import App from '../src/App.vue'
 import HowItWorks from './HowItWorks.vue'
-import Proof from './Proof.vue'
+import Proof from './ProofPage.vue'
 import TimeIt from './TimeIt.vue'
 
 const TABS = [['try', 'Try it'], ['how', 'How'], ['proof', 'Proof'], ['time', 'Time it']]

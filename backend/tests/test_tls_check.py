@@ -1,5 +1,6 @@
 """The TLS check, against real TLS servers on this machine."""
 
+import contextlib
 import datetime
 import socket
 import ssl
@@ -18,7 +19,7 @@ HYBRID = ssl.OPENSSL_VERSION_INFO[:2] >= (3, 5)
 @pytest.fixture(scope="module")
 def certificate(tmp_path_factory):
     key = ec.generate_private_key(ec.SECP256R1())
-    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")]), datetime.datetime.now(datetime.timezone.utc)
+    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")]), datetime.datetime.now(datetime.UTC)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
             .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
     path = tmp_path_factory.mktemp("tls") / "server.pem"
@@ -57,10 +58,8 @@ def tls(certificate, **limits):
         context.maximum_version = limits["maximum"]
 
     def handle(connection):
-        try:
+        with contextlib.suppress(ssl.SSLError, OSError):  # the check hangs up after the greeting
             context.wrap_socket(connection, server_side=True)
-        except (ssl.SSLError, OSError):
-            pass  # the check hangs up after the greeting
     return handle
 
 

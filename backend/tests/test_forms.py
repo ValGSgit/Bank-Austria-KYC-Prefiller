@@ -1,7 +1,6 @@
 """The bank's own form: Word and PDF, and the tool that analyses a new one."""
 
 import io
-import json
 import subprocess
 import sys
 
@@ -10,9 +9,10 @@ from docx import Document
 from fastapi.testclient import TestClient
 from pypdf import PdfReader
 
-from app.export_pdf import fill_pdf, form_fields, not_showable, template
-from app.main import QUESTIONNAIRE, app
+from app.export_pdf import form_fields, not_showable, template
+from app.main import app
 from app.pipeline import load_questionnaire
+from app.settings import QUESTIONNAIRE
 from scripts.import_form import match, new_id
 
 client = TestClient(app, headers={"X-KYC": "1"})

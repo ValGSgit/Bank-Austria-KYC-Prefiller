@@ -1,6 +1,6 @@
 """Layer 1 (read): turn uploaded files into numbered lines and document types.
 
-The files themselves are opened in a separate, restricted process (app/reader.py).
+The files themselves are opened in a separate, restricted process (app/reader).
 This module starts it, checks what comes back and classifies the documents.
 """
 
@@ -18,6 +18,7 @@ import tempfile
 import threading
 import unicodedata
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Annotated
 
@@ -28,7 +29,8 @@ from .. import settings
 log = logging.getLogger(__name__)
 
 DOC_TYPE_KEYWORDS = {
-    "passport": ("reisepass", "passport", "personalausweis", "identity card", "p<aut"),
+    "passport": ("reisepass", "passport", "personalausweis", "identity card", "passeport", "pasaporte", "passaporte", "passaporto", "paspoort",
+                 "carte nationale d'identité", "documento nacional de identidad", "carta d'identità", "identiteitskaart"),
     "meldezettel": ("meldebestätigung", "meldezettel", "meldebestaetigung", "zentralen melderegister",
                     "anmeldung der unterkunft", "nachname (in blockschrift)"),
     "payslip": ("gehaltsabrechnung", "lohnzettel", "payslip", "lohnabrechnung", "bezugsabrechnung", "gehaltszettel", "entgeltabrechnung",
@@ -48,6 +50,7 @@ REASONS = {
 }
 
 MAX_RESULT, MAX_IMAGE = 32 * 1024 * 1024, 8 * 1024 * 1024  # bytes accepted from the reader: all text, one page image
+MAX_LINE = 500  # characters
 BACKEND = Path(__file__).resolve().parents[2]
 _slots = threading.BoundedSemaphore(2)  # documents of at most two cases are read at the same time
 
@@ -58,6 +61,29 @@ class DocumentUnreadable(Exception):
         self.name, self.reason = name, reason
 
 
+Box = tuple[float, float, float, float]  # left, top, right, bottom, as shares of the page
+
+
+@dataclass(frozen=True)
+class Word:
+    text: str
+    x0: float
+    x1: float
+
+
+@dataclass(frozen=True)
+class Piece:
+    """Words that stand together on a line, such as a label or a value."""
+
+    words: tuple[Word, ...]
+    confidence: float | None = None  # how sure OCR is; None when the text was stored in the file
+    other: str = ""                  # what the other OCR engine read
+
+    @property
+    def text(self) -> str:
+        return " ".join(w.text for w in self.words)
+
+
 @dataclass(frozen=True)
 class Line:
     document: str
@@ -65,27 +91,52 @@ class Line:
     page: int
     number: int
     text: str
-    box: tuple[float, float, float, float] | None = None  # position on the page, as fractions
-    confidence: float | None = None  # how sure OCR is; None when the text was stored in the file
-    words: tuple[tuple[str, float, float], ...] = ()  # each word with its left and right edge
-    others: tuple[str, ...] = ()     # what the other OCR engine read
-    visible: bool = True             # False: the file's stored text differs from what the page shows
+    box: Box | None = None
+    pieces: tuple[Piece, ...] = ()
+    visible: bool = True  # False: the file's stored text differs from what the page shows
 
-    def box_of(self, value: str) -> tuple[float, float, float, float] | None:
-        """Where these words stand on the line. The whole line if they cannot be found."""
-        if self.box and not self.visible:  # the page shows other words, which may be longer than the stored ones
-            x0, y0, x1, y1 = self.box
-            return (x0, y0, min(1.0, max(x1, x0 + 0.6)), y1)
-        wanted = value.split()
-        texts = [_clean_line(w[0]) for w in self.words]
-        for i in range(len(texts) - len(wanted), -1, -1):  # from the right: the label comes first
-            if self.box and wanted and texts[i:i + len(wanted)] == wanted:
-                return (self.words[i][1], self.box[1], self.words[i + len(wanted) - 1][2], self.box[3])
-        return self.box
+    @cached_property
+    def words(self) -> tuple[Word, ...]:
+        return tuple(w for p in self.pieces for w in p.words)
 
     @property
     def scanned(self) -> bool:
-        return self.confidence is not None
+        return any(p.confidence is not None for p in self.pieces)
+
+    @property
+    def other(self) -> str:
+        """The whole line as the other OCR engine read it."""
+        return " ".join(p.other for p in self.pieces)
+
+    def _place_of(self, value: str) -> slice | None:
+        wanted, texts = value.split(), [w.text for w in self.words]
+        for i in range(len(texts) - len(wanted), -1, -1):  # from the right: the label comes first
+            if wanted and texts[i:i + len(wanted)] == wanted:
+                return slice(i, i + len(wanted))
+        return None
+
+    def pieces_of(self, value: str) -> tuple[Piece, ...]:
+        """The pieces these words stand in; all of them if the words cannot be found."""
+        place = self._place_of(value)
+        if place is None:
+            return self.pieces
+        chosen = set(self.words[place])
+        return tuple(p for p in self.pieces if chosen & set(p.words))
+
+    def confidence_in(self, value: str) -> float | None:
+        """How sure OCR is about these words. None if the text was stored in the file."""
+        sure = [p.confidence for p in self.pieces_of(value) if p.confidence is not None]
+        return min(sure) if sure else None
+
+    def box_of(self, value: str) -> Box | None:
+        """Where these words stand on the page. The whole line if they cannot be found."""
+        if not self.box:
+            return None
+        x0, y0, x1, y1 = self.box
+        if not self.visible:  # the page shows other words, which may be longer than the stored ones
+            return x0, y0, min(1.0, max(x1, x0 + 0.6)), y1
+        place = self._place_of(value)
+        return (self.words[place][0].x0, y0, self.words[place][-1].x1, y1) if place else self.box
 
 
 @dataclass
@@ -96,7 +147,7 @@ class ReadDocument:
 
     @property
     def doc_type(self) -> str:
-        return next((l.doc_type for l in self.lines if l.doc_type != "unknown"), "unknown")
+        return next((line.doc_type for line in self.lines if line.doc_type != "unknown"), "unknown")
 
 
 # --- the reader process ------------------------------------------------------
@@ -104,12 +155,15 @@ class ReadDocument:
 Fraction = Annotated[float, Field(ge=-0.5, le=1.5)]
 
 
-class _Row(BaseModel):
-    text: str
-    box: tuple[Fraction, Fraction, Fraction, Fraction]
+class _Piece(BaseModel):
+    words: Annotated[list[tuple[str, Fraction, Fraction]], Field(min_length=1)]
     conf: Annotated[float, Field(ge=0, le=1)] | None
-    others: list[str] = []
-    words: list[tuple[str, Fraction, Fraction]] = []
+    other: str
+
+
+class _Row(BaseModel):
+    box: tuple[Fraction, Fraction, Fraction, Fraction]
+    pieces: list[_Piece]
 
 
 class _Page(BaseModel):
@@ -148,11 +202,11 @@ def _run_reader(folder: Path) -> list[_Result] | None:
         return None
     try:
         answer = _Answer.model_validate_json(result.read_bytes())
-        if not answer.offline:
-            log.warning("The reader could not give up network access on this system. Block it from outside, for example with a container.")
-        return answer.files
     except ValidationError:
         return None
+    if not answer.offline:
+        log.warning("The reader could not give up network access on this system. Block it from outside, for example with a container.")
+    return answer.files
 
 
 def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
@@ -171,7 +225,7 @@ def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
                 raise DocumentUnreadable(paths[0].name, "crashed")
             return [_open_files([p])[0] for p in paths]  # one by one, to name the file at fault
         opened = []
-        for i, (path, result) in enumerate(zip(paths, results)):
+        for i, (path, result) in enumerate(zip(paths, results, strict=True)):
             if result.error:
                 raise DocumentUnreadable(path.name, result.error if result.error in REASONS else "crashed")
             files = [folder / "out" / f"{i}-{p}.jpg" for p in range(1, len(result.pages) + 1)]
@@ -199,11 +253,20 @@ def classify(name: str, text: str) -> str:
     return "unknown"
 
 
+def has_code_lines(texts: list[str]) -> bool:
+    """The machine-readable zone of passports and ID cards: long rows with many "<". Nothing else looks like that."""
+    return any(is_code_line(t) for t in texts)
+
+
+def is_code_line(text: str) -> bool:
+    return len(text) >= 20 and text.count("<") >= 3
+
+
 def _clean_line(raw: str) -> str:
     """NFC, no control or invisible formatting characters, single spaces."""
     text = unicodedata.normalize("NFC", raw)
     text = "".join(ch for ch in text if unicodedata.category(ch) not in ("Cc", "Cf"))
-    return " ".join(text.split())[:500]
+    return " ".join(text.split())[:MAX_LINE]
 
 
 def _letters(text: str) -> str:
@@ -225,34 +288,46 @@ def _is_visible(text: str, seen: list[str]) -> bool:
     )
 
 
+def _clean_piece(piece: _Piece) -> Piece | None:
+    words = tuple(Word(text, x0, x1) for raw, x0, x1 in piece.words if (text := _clean_line(raw)))
+    return Piece(words, piece.conf, _clean_line(piece.other)) if words else None
+
+
 def _to_lines(name: str, pages: list[_Page]) -> list[Line]:
-    budget, doc_type, lines = settings.MAX_TEXT_CHARS, "unknown", []
+    budget, doc_type = settings.MAX_TEXT_CHARS, "unknown"
+    lines: list[Line] = []
     for p, page in enumerate(pages, start=1):
-        texts = [_clean_line(r.text) for r in page.rows]
-        # One file can hold several documents. A later page changes the type only with a title of its own.
-        found = classify(name if p == 1 else "", "\n".join(texts if p == 1 else texts[:3]))
-        doc_type = found if found != "unknown" else doc_type
-        for n, (row, text) in enumerate(zip(page.rows, texts), start=1):
+        rows = [(row.box, tuple(piece for raw in row.pieces if (piece := _clean_piece(raw)))) for row in page.rows]
+        texts = [" ".join(piece.text for piece in pieces)[:MAX_LINE] for _, pieces in rows]
+        doc_type = _type_of_page(name, p, texts) or doc_type
+        for n, ((box, pieces), text) in enumerate(zip(rows, texts, strict=True), start=1):
             budget -= len(text)
             if budget < 0:
                 return lines  # far larger than any KYC document
             if text:
                 visible = page.seen is None or _is_visible(text, page.seen)
-                lines.append(Line(name, doc_type, p, n, text, row.box, row.conf, tuple(row.words),
-                                  tuple(_clean_line(o) for o in row.others), visible))
+                lines.append(Line(name, doc_type, p, n, text, box, pieces, visible))
     return lines
+
+
+def _type_of_page(name: str, page: int, texts: list[str]) -> str | None:
+    """One file can hold several documents. A later page changes the type only with a title of its own."""
+    if has_code_lines(texts):
+        return "passport"
+    found = classify(name, "\n".join(texts)) if page == 1 else classify("", "\n".join(texts[:3]))
+    return None if found == "unknown" else found
 
 
 def _read_text(path: Path) -> list[Line]:
     text = path.read_text(encoding="utf-8", errors="strict")
     doc_type = classify(path.name, text)
     lines = [Line(path.name, doc_type, 1, n, _clean_line(t)) for n, t in enumerate(text[: settings.MAX_TEXT_CHARS].splitlines(), 1)]
-    return [l for l in lines if l.text]
+    return [line for line in lines if line.text]
 
 
 def read_documents(paths: list[Path]) -> list[ReadDocument]:
     binary = [p for p in paths if p.suffix.lower() != ".txt"]
-    opened = dict(zip(binary, _open_files(binary))) if binary else {}
+    opened = dict(zip(binary, _open_files(binary), strict=True)) if binary else {}
     documents = []
     for path in paths:
         if path in opened:

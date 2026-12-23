@@ -15,14 +15,14 @@ import io
 import random
 
 import numpy as np
+import pypdfium2 as pdfium
 from PIL import Image, ImageFilter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
-import pypdfium2 as pdfium
+from scripts.make_samples import FONT, spelled, zone
 
-FONT = "DejaVuSans"
-MONTHS = "Jänner Februar März April Mai Juni Juli August September Oktober November Dezember".split()
+MONTHS = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 
 
 class Page:
@@ -56,8 +56,8 @@ def passport(t: dict, zone: list[str]) -> bytes:
     p.text(230, 104, "Passnummer / Passport No.", 7)
     p.text(230, 118, t["id_number"])
     p.box(56, 100, 140, 180)
-    rows = [("Familienname / Surname", t["last"].upper() if t["caps"] else t["last"]), ("Vornamen / Given names", t["first"].upper() if t["caps"] else t["first"]),
-            ("Staatsangehörigkeit / Nationality", "ÖSTERREICH / AUSTRIA")]
+    last, first = (t[k].upper() if t["caps"] else t[k] for k in ("last", "first"))
+    rows = [("Familienname / Surname", last), ("Vornamen / Given names", first), ("Staatsangehörigkeit / Nationality", "ÖSTERREICH / AUSTRIA")]
     for i, (label, value) in enumerate(rows):
         p.text(230, 142 + 34 * i, label, 7)
         p.text(230, 156 + 34 * i, value)
@@ -123,18 +123,23 @@ def payslip(t: dict) -> bytes:
     p.text(56, 138, f"{t['street']} {t['number']}")
     p.text(56, 152, f"{t['postal']} Wien")
     p.text(56, 190, "Gehaltsabrechnung November 2026", 13)
-    for x, w, label, value in ((56, 90, "Personalnummer", "10482"), (146, 120, "SV-Nummer", "0000 010101"), (266, 90, "Eintritt", "01.04.2021"), (356, 180, t["job_label"], t["occupation"])):
+    cells = ((56, 90, "Personalnummer", "10482"), (146, 120, "SV-Nummer", "0000 010101"),
+             (266, 90, "Eintritt", "01.04.2021"), (356, 180, t["job_label"], t["occupation"]))
+    for x, w, label, value in cells:
         p.cell(x, 200, w, label, value)
-    for i, (label, value) in enumerate((("Grundgehalt", "[AMOUNT]"), ("Sozialversicherung", "[AMOUNT]"), ("Lohnsteuer", "[AMOUNT]"), ("Auszahlungsbetrag", "[AMOUNT]"))):
+    for i, label in enumerate(("Grundgehalt", "Sozialversicherung", "Lohnsteuer", "Auszahlungsbetrag")):
         p.text(56, 270 + 18 * i, label)
-        p.text(460, 270 + 18 * i, value)
+        p.text(460, 270 + 18 * i, "[AMOUNT]")
     return p.done()
 
 
 LETTERS = [
-    ["wir bestätigen, dass Frau {name}, geboren am {dob},", "seit 01.04.2021 bei der {employer}", "als {job} beschäftigt ist.", "Das Dienstverhältnis ist unbefristet und ungekündigt."],
-    ["Frau {name} steht seit April 2021 in einem", "aufrechten Dienstverhältnis zu unserem Unternehmen, der {employer}.", "Sie ist in der Funktion {job} tätig."],
-    ["hiermit wird bescheinigt, dass {name}", "in unserem Betrieb ({employer}) angestellt ist.", "Verwendung laut Dienstvertrag: {job}. Es liegt keine Kündigung vor."],
+    ["wir bestätigen, dass Frau {name}, geboren am {dob},", "seit 01.04.2021 bei der {employer}", "als {job} beschäftigt ist.",
+     "Das Dienstverhältnis ist unbefristet und ungekündigt."],
+    ["Frau {name} steht seit April 2021 in einem", "aufrechten Dienstverhältnis zu unserem Unternehmen, der {employer}.",
+     "Sie ist in der Funktion {job} tätig."],
+    ["hiermit wird bescheinigt, dass {name}", "in unserem Betrieb ({employer}) angestellt ist.",
+     "Verwendung laut Dienstvertrag: {job}. Es liegt keine Kündigung vor."],
 ]
 
 
@@ -158,21 +163,21 @@ JOBS = ["Buchhalterin", "Tischler", "Krankenpfleger", "Verkäuferin", "Projektle
 
 
 def customer(r: random.Random, forms: tuple | None = None) -> tuple[dict, dict[str, bytes]]:
-    from scripts.make_samples import zone
-    from scripts.measure_scans import spelled  # here, because the two files use each other
-
     def day(a: int, b: int) -> str:
         return f"{r.randint(1, 28):02}.{r.randint(1, 12):02}.{r.randint(a, b)}"
     t = {
-        "first": r.choice(FIRST), "last": r.choice(LAST), "maiden": r.choice(("", "", "Altmann")), "dob": day(1945, 2006), "issued": day(2019, 2025),
-        "id_number": f"{r.choice('PUZ')}{r.randint(10**6, 10**7 - 1)}", "id_expiry": day(2028, 2035), "street": r.choice(STREETS), "house": str(r.randint(1, 180)),
+        "first": r.choice(FIRST), "last": r.choice(LAST), "maiden": r.choice(("", "", "Altmann")),
+        "dob": day(1945, 2006), "issued": day(2019, 2025),
+        "id_number": f"{r.choice('PUZ')}{r.randint(10**6, 10**7 - 1)}", "id_expiry": day(2028, 2035),
+        "street": r.choice(STREETS), "house": str(r.randint(1, 180)),
         "stair": r.choice(("", "1", "2")), "door": r.choice(("", "4", "17")), "postal": str(r.choice((1020, 1030, 1150, 1070))),
         "employer": r.choice(EMPLOYERS), "occupation": r.choice(JOBS), "job_label": r.choice(("Tätigkeit", "Verwendung", "Funktion", "Berufsbezeichnung")),
         "letter": r.choice(LETTERS), "caps": r.random() < 0.5, "moved": r.random() < 0.5,
     }
     t["number"] = "/".join(x for x in (t["house"], t["stair"], t["door"]) if x)
     t["address"] = f"{t['street']} {t['number']}, {t['postal']} Wien"
-    truth = {"full_name": f"{t['first']} {t['last']}", "nationality": "Austria", **{k: t[k] for k in ("dob", "id_number", "id_expiry", "address", "employer", "occupation")}}
+    truth = {"full_name": f"{t['first']} {t['last']}", "nationality": "Austria"}
+    truth |= {k: t[k] for k in ("dob", "id_number", "id_expiry", "address", "employer", "occupation")}
     z = zone(spelled(t["last"]), spelled(t["first"]), t["id_number"], t["dob"], t["id_expiry"])
     home, income = forms or (r.choice((meldezettel, meldebestaetigung)), r.choice((payslip, letter)))
     return truth, {"passport": passport(t, z), "wohnsitz": home(t), "einkommen": income(t)}
@@ -188,7 +193,7 @@ def photo(pdf: bytes, seed: int, strength: float = 1.0) -> bytes:
                for x, y in ((margin, margin), (1 - margin, margin), (1 - margin, 1 - margin), (margin, 1 - margin))]
     # Pillow wants the way back: from the photo to the page.
     source = [(0, 0), (page.width, 0), (page.width, page.height), (0, page.height)]
-    a = [row for (x, y), (u, v) in zip(corners, source) for row in ((x, y, 1, 0, 0, 0, -u * x, -u * y), (0, 0, 0, x, y, 1, -v * x, -v * y))]
+    a = [row for (x, y), (u, v) in zip(corners, source, strict=True) for row in ((x, y, 1, 0, 0, 0, -u * x, -u * y), (0, 0, 0, x, y, 1, -v * x, -v * y))]
     back = np.linalg.solve(np.array(a, float), np.array(source, float).reshape(8))
     table = Image.fromarray(noise.integers(0, 40, (height // 40, width // 40, 1), dtype="uint8").repeat(3, 2)).resize((width, height), Image.BICUBIC)
     table = Image.eval(table, lambda v: v + 60)

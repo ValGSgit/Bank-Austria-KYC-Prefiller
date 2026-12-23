@@ -6,13 +6,13 @@ service is, where the value came from, and what a person has done with it.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
-class Status(str, Enum):
+class Status(StrEnum):
     AUTO = "auto"          # filled by the service, no issue found
     FLAGGED = "flagged"    # filled, but a check needs a person's eye
     MISSING = "missing"    # not found in any document
@@ -73,7 +73,7 @@ class DocumentView(BaseModel):
 
 
 class AuditEntry(BaseModel):
-    at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     actor: str
     action: str              # uploaded, extracted, edited, checked, approved, exported
     field: str | None = None

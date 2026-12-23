@@ -11,24 +11,28 @@ from __future__ import annotations
 import difflib
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .read import Line
+from .read import Line, Word
 
 GAP = 0.015        # a wider space than this separates label and value (share of the page width)
-MAX_DROP = 0.035   # the value is at most this far below its label (share of the page height)
+MAX_DROP = 2.5     # the value is at most this many label heights below its label
 
 NAMES = {
-    "_surname": ["familienname oder nachname", "familienname", "nachname", "surname", "familien- oder nachname"],
-    "_given": ["vorname", "vornamen", "given names"],
-    "dob": ["geburtsdatum", "geboren am", "date of birth"],
+    "_surname": ["familienname oder nachname", "familienname", "nachname", "surname", "familien- oder nachname", "name / surname", "name/surname",
+                 "apellidos", "cognome", "nom"],
+    "_given": ["vorname", "vornamen", "given names", "given name", "prénoms", "prénom(s)", "nombre", "nome"],
+    "dob": ["geburtsdatum", "geboren am", "date of birth", "birth date", "date de naissance", "né(e) le"],
 }
 LABELS: dict[str, dict[str, list[str]]] = {
     "passport": {
         **NAMES,
-        "nationality": ["staatsangehörigkeit", "nationality"],
-        "id_number": ["passnummer", "pass-nr.", "pass nr.", "passport no.", "ausweisnummer", "dokumentennummer", "document no."],
-        "id_expiry": ["gültig bis", "date of expiry"],
+        "nationality": ["staatsangehörigkeit", "nationality", "nationalité"],
+        "id_number": [
+            "passnummer", "pass-nr.", "pass nr.", "passport no.", "passport no", "ausweisnummer", "dokumentennummer", "document no.", "document number",
+        ],
+        "id_expiry": ["gültig bis", "date of expiry", "expiry date", "date d'expiration"],
     },
     "meldezettel": {
         **NAMES,
@@ -47,10 +51,12 @@ LABELS: dict[str, dict[str, list[str]]] = {
     },
 }
 OTHER = [
-    "familienname vor der ersten", "sonstiger name", "geschlecht", "geburtsort", "place of birth", "sex", "ausstellungsdatum", "date of issue",
-    "behörde", "authority", "staatsangehörigkeit", "reisedokument", "religionsbekenntnis", "personenstand", "familienstand", "gemeldet seit",
-    "nebenwohnsitz", "ist diese unterkunft", "zuzug aus", "wenn nein", "unterkunftgeber", "personalnummer", "sv-nummer", "eintritt", "austritt",
-    "kostenstelle", "abteilung", "einstufung", "steuerklasse", "größe", "height", "abrechnungsmonat", "bankverbindung", "iban",
+    "familienname vor der ersten", "sonstiger name", "geschlecht", "geburtsort", "sexe", "sex", "ausstellungsdatum", "date of issue",
+    "behörde", "authority", "staatsangehörigkeit", "reisedokument", "religionsbekenntnis", "personenstand", "familienstand",
+    "gemeldet seit", "nebenwohnsitz", "ist diese unterkunft", "zuzug aus", "wenn nein", "unterkunftgeber", "personalnummer", "sv-nummer",
+    "eintritt", "austritt", "kostenstelle", "abteilung", "einstufung", "steuerklasse", "größe", "height", "place of birth",
+    "lieu de naissance", "type", "code", "signature", "unterschrift", "geburtsname", "name at birth", "abrechnungsmonat", "bankverbindung",
+    "iban",
 ]
 
 
@@ -83,48 +89,68 @@ def _alike(wanted: list[str], found: list[str]) -> bool:
 
 
 def labels_on(line: Line) -> list[Label]:
-    words, found, i = [_plain(w[0]) for w in line.words], [], 0
+    words, i = [_plain(w.text) for w in line.words], 0
+    found: list[Label] = []
     while i < len(words):
         # A label opens the line, follows a wide gap, or follows the slash of a bilingual label.
-        opens = i == 0 or line.words[i][1] - line.words[i - 1][2] > GAP or words[i - 1] == "/"
+        opens = i == 0 or line.words[i].x0 - line.words[i - 1].x1 > GAP or words[i - 1] == "/"
         hit = next(((w, n) for w, n in PHRASES.get(line.doc_type, []) if opens and _alike(w, words[i:i + len(w)])), None)
         if hit:
             same = found and found[-1].name == hit[1] and words[i - 1] == "/"
             if not same:
-                found.append(Label(hit[1], i, i + len(hit[0]), line.words[i][1]))
+                found.append(Label(hit[1], i, i + len(hit[0]), line.words[i].x0))
             i += len(hit[0])
         else:
             i += 1
     return found
 
 
-def _text(words) -> str:
-    return " ".join(w[0] for w in words if re.search(r"\w|^[/&]$", w[0])).strip(" |_[]:;")
+def _text(words: Iterable[Word]) -> str:
+    """The words up to the first wide gap; what follows belongs to something else."""
+    kept: list[Word] = []
+    for word in words:
+        if kept and word.x0 - kept[-1].x1 > GAP:
+            break
+        kept.append(word)
+    return " ".join(w.text for w in kept if re.search(r"\w|^[/&]$", w.text)).strip(" |_[]:;/")
 
 
 def _beside(line: Line, label: Label, end: int) -> str:
     """Words behind the label on the same row, once a clear gap or a colon has been passed."""
     for i in range(label.after, end):
-        if line.words[i][1] - line.words[i - 1][2] > GAP or line.words[i - 1][0].endswith(":"):
+        if line.words[i].x0 - line.words[i - 1].x1 > GAP or line.words[i - 1].text.endswith(":"):
             return _text(line.words[i:end])
     return ""
 
 
+def _below(lines: list[Line], marked: list[list[Label]], at: int, label: Label, right: float) -> tuple[str, Line] | None:
+    """The words in the box under a label. Translations of the label ("/Expiry date/Date d'expiration") are passed over."""
+    above = lines[at]
+    for line, labels in zip(lines[at + 1:at + 4], marked[at + 1:at + 4], strict=True):
+        if not (line.box and above.box) or line.page != above.page or line.box[1] - above.box[3] > MAX_DROP * (above.box[3] - above.box[1]):
+            return None
+        own = [w for w in line.words if label.x - 0.01 <= w.x0 < right]
+        if own and own[0].text.startswith("/"):
+            above = line
+        elif labels:
+            return None  # the box is empty, and this is the next label
+        else:
+            return _text(own), line
+    return None
+
+
 def values_by_position(lines: list[Line]) -> list[tuple[str, str, Line, int]]:
     """(label name, text, line the text stands on, index of the label's line), in reading order."""
-    marked = [labels_on(l) for l in lines]
+    marked = [labels_on(line) for line in lines]
     out = []
-    for i, (line, labels) in enumerate(zip(lines, marked)):
+    for i, (line, labels) in enumerate(zip(lines, marked, strict=True)):
         for k, label in enumerate(labels):
             if not label.name:
                 continue
             following = labels[k + 1] if k + 1 < len(labels) else None
             value, source = _beside(line, label, following.first if following else len(line.words)), line
-            if not value and i + 1 < len(lines) and not marked[i + 1] and line.box and lines[i + 1].box:
-                below = lines[i + 1]
-                if below.page == line.page and 0 < below.box[1] - line.box[1] <= MAX_DROP:
-                    right = following.x - 0.004 if following else 1.0
-                    value, source = _text(w for w in below.words if label.x - 0.01 <= w[1] < right), below
+            if not value and (found := _below(lines, marked, i, label, following.x - 0.004 if following else 1.0)):
+                value, source = found
             if value:
                 out.append((label.name, value, source, i))
     return out

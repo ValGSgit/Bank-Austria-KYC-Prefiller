@@ -11,8 +11,8 @@ import json
 import os
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
 
 from . import settings
 from .crypto import Tampered, Vault, digest, new_master_key
@@ -35,7 +35,8 @@ def _claim(path: str, alone: bool):
         import fcntl
     except ImportError:  # Windows has no such lock; the operator has to stop the application
         return None
-    file = open(os.open(f"{path}.lock", os.O_CREAT | os.O_RDWR, 0o600), "r+")
+    # Stays open on purpose: the lock ends when the file is closed.
+    file = open(os.open(f"{path}.lock", os.O_CREAT | os.O_RDWR, 0o600), "r+")  # noqa: SIM115
     try:
         fcntl.flock(file, (fcntl.LOCK_EX if alone else fcntl.LOCK_SH) | fcntl.LOCK_NB)
     except BlockingIOError as e:
@@ -70,6 +71,12 @@ class CaseStore:
         with self._lock:
             row = self._db.execute("SELECT body FROM cases WHERE id = ?", (case_id,)).fetchone()
         return self._open(case_id, row[0]) if row else None
+
+    def _stored(self, case_id: str) -> Case:
+        case = self.get(case_id)
+        if case is None:
+            raise KeyError(case_id)
+        return case
 
     @contextmanager
     def edit(self, case_id: str) -> Iterator[Case | None]:
@@ -138,16 +145,16 @@ class CaseStore:
             try:
                 with self._db:
                     for cid in [r[0] for r in self._db.execute("SELECT id FROM cases")]:
-                        case = self.get(cid)
+                        case = self._stored(cid)
                         for entry in case.audit:
                             entry.seal = None
                         self._vault = new
                         self._db.execute("UPDATE cases SET body = ? WHERE id = ?", (self._seal(case), cid))
                         self._vault = old
                         count += 1
-                    for cid, doc, page in self._db.execute("SELECT case_id, doc, page FROM pages").fetchall():
+                    for cid, doc, page, sealed in self._db.execute("SELECT case_id, doc, page, image FROM pages"):
                         place = f"pages/{cid}/{doc}/{page}"
-                        image = self.page_image(cid, doc, page)
+                        image = old.open(place, sealed)
                         self._db.execute("UPDATE pages SET image = ? WHERE case_id = ? AND doc = ? AND page = ?",
                                          (new.seal(place, image), cid, doc, page))
                         count += 1
@@ -186,7 +193,7 @@ class CaseStore:
         for entry in case.audit:
             if not hmac.compare_digest(entry.seal or "", self._vault.chain(case_id, previous, self._content(entry))):
                 raise Tampered(f"audit log of {case_id}")
-            previous = entry.seal
+            previous = entry.seal or ""
         return case
 
 

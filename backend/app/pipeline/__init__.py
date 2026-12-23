@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ..models import DocLine, DocumentView, FieldRecord
 from .check import build_fields
-from .extract import DisabledLLM, LLMExtractor, extract_rules
+from .extract import LLMExtractor, extract_rules
 from .mrz import read_zone
 from .read import read_documents
 
@@ -38,27 +38,26 @@ def run_pipeline(
     today: date | None = None,
 ) -> Result:
     config = config or load_questionnaire()
-    llm = llm or DisabledLLM()
     docs = read_documents(paths)
 
     candidates, zones = [], {}
     for doc in docs:
         found = extract_rules(doc.lines)
         zones[doc.name] = read_zone(doc.lines)
-        have = {c.field for c in found} | set(zones[doc.name])
-        types = {l.doc_type for l in doc.lines}
+        have = {c.field for c in found} | set(zones[doc.name].values)
+        types = {line.doc_type for line in doc.lines}
         missing = [f for f in config if f["id"] not in have and types & set(f.get("sources", []))]
-        candidates += found + (llm.extract(doc.lines, missing) if missing else [])
+        candidates += found + (llm.extract(doc.lines, missing) if llm and missing else [])
 
     documents = [
         DocumentView(
-            name=doc.name, doc_type=doc.doc_type, pages=len(doc.images), scanned=any(l.scanned for l in doc.lines),
-            lines=[DocLine(page=l.page, line=l.number, text=l.text) for l in doc.lines],
+            name=doc.name, doc_type=doc.doc_type, pages=len(doc.images), scanned=any(line.scanned for line in doc.lines),
+            lines=[DocLine(page=line.page, line=line.number, text=line.text) for line in doc.lines],
         )
         for doc in docs
     ]
     images = {(d, p): image for d, doc in enumerate(docs) for p, image in enumerate(doc.images, start=1)}
-    return Result(documents, build_fields(config, candidates, today, zones), images)
+    return Result(documents, build_fields(config, candidates, today, zones, [line for doc in docs for line in doc.lines]), images)
 
 
 def document_warnings(documents: list[DocumentView]) -> list[str]:

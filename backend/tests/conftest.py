@@ -1,7 +1,8 @@
 import pytest
 
 from app import auth
-from app.main import _seed, store
+from app.main import add_sample_case
+from app.state import store
 
 
 @pytest.fixture(autouse=True)
@@ -11,4 +12,4 @@ def fresh_store():
         for table in ("cases", "pages", "users", "answers"):
             store._db.execute(f"DELETE FROM {table}")
     auth.sessions.__init__()
-    _seed()
+    add_sample_case()

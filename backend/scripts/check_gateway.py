@@ -44,7 +44,7 @@ def free_port() -> int:
 
 def certificate(folder: Path) -> None:
     key = ec.generate_private_key(ec.SECP256R1())
-    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")]), datetime.datetime.now(datetime.timezone.utc)
+    name, now = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "localhost")]), datetime.datetime.now(datetime.UTC)
     cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
             .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), False).sign(key, hashes.SHA256()))
@@ -80,8 +80,8 @@ def checks_run(url: str, port: int, folder: Path, openssl: str, curl: str) -> in
     check = Checks()
 
     def handshake(*options: str) -> str:
-        r = subprocess.run([openssl, "s_client", "-connect", f"localhost:{port}", "-servername", "localhost", "-CAfile", str(folder / "server.pem"), "-verify_return_error", *options],
-                           input="", capture_output=True, text=True, timeout=20)
+        command = [openssl, "s_client", "-connect", f"localhost:{port}", "-servername", "localhost", "-CAfile", str(folder / "server.pem")]
+        r = subprocess.run([*command, "-verify_return_error", *options], input="", capture_output=True, text=True, timeout=20)
         return r.stdout + r.stderr
 
     def fetch(path: str, *options: str) -> tuple[int, bytes, str]:
@@ -160,8 +160,8 @@ def main() -> int:
         subprocess.run([sys.executable, "-c", "import sys; from app.store import open_store; open_store().set_password(sys.argv[1], sys.argv[2])",
                         USER, hash_password(PASSWORD)], cwd=BACKEND, env=env, check=True)
         try:
-            processes.append(subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(app_port), "--no-access-log", "--log-level", "warning"],
-                                              cwd=BACKEND, env=env, start_new_session=True))
+            service = [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(app_port), "--no-access-log", "--log-level", "warning"]
+            processes.append(subprocess.Popen(service, cwd=BACKEND, env=env, start_new_session=True))
             if args.config:
                 command = ["sh", "-c", args.config.format(folder=folder, port=port, app=app_port)]
             else:

@@ -15,11 +15,20 @@ import numpy as np
 import pypdfium2 as pdfium
 from PIL import Image, ImageFilter
 from reportlab.lib.pagesizes import A4
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
-from app.pipeline.mrz import check_digit
+from app.pipeline.mrz import check_digit, name_words
 
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
+FONT = "DejaVuSans"  # has every European letter; the built-in PDF fonts do not
+pdfmetrics.registerFont(TTFont(FONT, "DejaVuSans.ttf"))
+
+
+def spelled(name: str) -> str:
+    """The way the machine-readable zone writes it."""
+    return " ".join(name_words(name)).upper()
 
 
 def zone(surname: str, given: str, number: str, dob: str, expiry: str) -> list[str]:

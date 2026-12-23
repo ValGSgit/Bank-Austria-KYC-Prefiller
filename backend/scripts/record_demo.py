@@ -20,15 +20,16 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pypdfium2 as pdfium
-from PIL import Image
 from fastapi.testclient import TestClient
+from PIL import Image
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
-from app import main
+from app import settings
 from app.export_docx import TEMPLATES
+from app.main import app
 from app.pipeline import run_pipeline
-from scripts import measure_scans, realistic  # measure_scans registers the font
+from scripts import realistic  # measure_scans registers the font
 from scripts.make_samples import SAMPLES, form_pdf, scan, zone
 
 FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -130,7 +131,7 @@ def samples() -> dict[str, dict[str, bytes]]:
 
 class Recorder:
     def __init__(self) -> None:
-        self.client = TestClient(main.app, headers={"X-KYC": "1"})
+        self.client = TestClient(app, headers={"X-KYC": "1"})
 
     def send(self, method: str, path: str, body: dict | None = None) -> dict:
         r = self.client.request(method, f"/api{path}", json=body)
@@ -174,54 +175,76 @@ def steps(case_id: str) -> list[tuple]:
     ]
 
 
-def main_() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    for old in OUT.glob("*.jpg"):
-        old.unlink()
-    rec, readings, transcript = Recorder(), [], []
-    seed = rec.client.get("/api/cases/KYC-0142").json()
-    for name, files in samples().items():
-        for count in range(len(files), 0, -1):  # also every smaller set, since a document can be removed
-            for chosen in combinations(files, count):
-                status, body = rec.upload({n: files[n] for n in chosen})
-                reading = {"sample": name, "files": [{"name": n, "size": len(files[n])} for n in chosen], "status": status}
-                if status != 201:
-                    readings.append(reading | {"answer": body})
-                    continue
-                case_id = body["id"]
-                if count == len(files):
-                    for d, doc in enumerate(body["documents"]):
-                        for p in range(1, doc["pages"] + 1):
-                            image = rec.client.get(f"/api/cases/{case_id}/documents/{d}/pages/{p}").content
-                            (OUT / f"{name}-{Path(doc['name']).stem}-{p}.jpg").write_bytes(lighter(image))
-                    replay = []
-                    for method, path, *data in steps("KYC-0143"):
-                        data = data[0] if data else None
-                        if data and data.get("value") == "SUGGESTION":
-                            data = {"value": next(f for f in body["fields"] if f["id"] == "address")["suggestion"]["value"]}
-                        # The page numbers its own cases, so the transcript speaks of the first new one.
-                        step = rec.send(method, path.replace("KYC-0143", case_id), data)
-                        step["path"] = path
-                        if path == "/cases":
-                            step["answer"] = [c for c in step["answer"] if c["id"] in (case_id, "KYC-0142")]
-                        replay.append(json.loads(json.dumps(step).replace(case_id, "KYC-0143")))
-                    transcript.append({"sample": name, "steps": replay})
-                body = {k: v for k, v in body.items() if k not in ("id", "status")}
-                readings.append(reading | {"case": plain(body)})
+def replay(rec: Recorder, body: dict) -> list[dict]:
+    """The requests of steps() against one case. The page numbers its own cases, so its first new one is always KYC-0143."""
+    case_id, done = body["id"], []
+    for method, path, *data in steps("KYC-0143"):
+        content = data[0] if data else None
+        if content and content.get("value") == "SUGGESTION":
+            content = {"value": next(f for f in body["fields"] if f["id"] == "address")["suggestion"]["value"]}
+        step = rec.send(method, path.replace("KYC-0143", case_id), content)
+        step["path"] = path
+        if path == "/cases":
+            step["answer"] = [c for c in step["answer"] if c["id"] in (case_id, "KYC-0142")]
+        done.append(json.loads(json.dumps(step).replace(case_id, "KYC-0143")))
+    return done
 
-    def save(path, data): path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    save(OUT / "readings.json", {"seed": plain({k: v for k, v in seed.items() if k not in ("id", "status")}), "readings": readings,
-                           "limits": rec.client.get("/api/limits").json() | {"forms": ["docx"]}})  # the page can only fill the Word form
-    save(TRANSCRIPT, transcript)
-    save(OUT / "timing.json", timing())
-    # The Word template: the page fills in document.xml and copies the other parts as they are, still compressed.
-    with ZipFile(TEMPLATES / f"{main.QUESTIONNAIRE}.docx") as z:
+
+def save_images(rec: Recorder, name: str, body: dict) -> None:
+    for d, doc in enumerate(body["documents"]):
+        for p in range(1, doc["pages"] + 1):
+            image = rec.client.get(f"/api/cases/{body['id']}/documents/{d}/pages/{p}").content
+            (OUT / f"{name}-{Path(doc['name']).stem}-{p}.jpg").write_bytes(lighter(image))
+
+
+def without_number(case: dict) -> dict:
+    return plain({k: v for k, v in case.items() if k not in ("id", "status")})
+
+
+def record(rec: Recorder) -> tuple[list[dict], list[dict]]:
+    """What the service answers to every sample, and to every smaller set of its files, since a document can be removed."""
+    readings, transcript = [], []
+    for name, files in samples().items():
+        for chosen in (c for count in range(len(files), 0, -1) for c in combinations(files, count)):
+            status, body = rec.upload({n: files[n] for n in chosen})
+            reading = {"sample": name, "files": [{"name": n, "size": len(files[n])} for n in chosen], "status": status}
+            if status != 201:
+                readings.append(reading | {"answer": body})
+                continue
+            if len(chosen) == len(files):
+                save_images(rec, name, body)
+                transcript.append({"sample": name, "steps": replay(rec, body)})
+            readings.append(reading | {"case": without_number(body)})
+    return readings, transcript
+
+
+def word_template() -> dict:
+    """The page fills in document.xml and copies the other parts as they are, still compressed."""
+    with ZipFile(TEMPLATES / f"{settings.QUESTIONNAIRE}.docx") as z:
         parts = [{"name": i.filename, "crc": i.CRC, "size": i.file_size,
                   "deflated": base64.b64encode(zlib.compress(z.read(i), wbits=-15)).decode()}
                  for i in z.infolist() if i.filename != "word/document.xml"]
-        save(OUT / "template.json", {"document": z.read("word/document.xml").decode("utf-8"), "parts": parts})
+        return {"document": z.read("word/document.xml").decode("utf-8"), "parts": parts}
+
+
+def save(path: Path, data: object) -> None:
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
+def record_all() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.jpg"):
+        old.unlink()
+    rec = Recorder()
+    seed = rec.client.get("/api/cases/KYC-0142").json()
+    readings, transcript = record(rec)
+    limits = rec.client.get("/api/limits").json() | {"forms": ["docx"]}  # the page can only fill the Word form
+    save(OUT / "readings.json", {"seed": without_number(seed), "readings": readings, "limits": limits})
+    save(TRANSCRIPT, transcript)
+    save(OUT / "timing.json", timing())
+    save(OUT / "template.json", word_template())
     print(len(readings), "readings,", sum(len(t["steps"]) for t in transcript), "requests recorded")
 
 
 if __name__ == "__main__":
-    main_()
+    record_all()

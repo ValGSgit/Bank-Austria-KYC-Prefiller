@@ -43,7 +43,7 @@ def _joined(lines: list[Line]) -> tuple[str, list[int]]:
 
 
 def is_letter(lines: list[Line]) -> bool:
-    return any(re.search(r"bestätigung|dienstzettel", l.text, re.IGNORECASE) for l in lines[:12])
+    return any(re.search(r"bestätigung|dienstzettel", line.text, re.IGNORECASE) for line in lines[:12])
 
 
 def values_in_sentences(lines: list[Line]) -> list[tuple[str, str, Line, str]]:
@@ -62,8 +62,8 @@ def values_in_sentences(lines: list[Line]) -> list[tuple[str, str, Line, str]]:
         return found
 
     note = "Read from the sentences of a letter. Check it against the document."
-    if m := next((m for l in lines[:3] if (m := COMPANY.search(l.text))), None) or COMPANY.search(text):
-        line = next(l for l in lines if m[1] in l.text) if any(m[1] in l.text for l in lines) else lines[0]
+    if m := next((m for line in lines[:3] if (m := COMPANY.search(line.text))), None) or COMPANY.search(text):
+        line = next(line for line in lines if m[1] in line.text) if any(m[1] in line.text for line in lines) else lines[0]
         found.append(("employer", re.sub(r"^(?:Der |Die |Firma )+", "", m[1]), line, note))
     elif lines and not re.match(r"(?:An|Betreff|Sehr)\b", lines[0].text) and not re.search(r"bestätigung|dienstzettel", lines[0].text, re.IGNORECASE):
         found.append(("employer", lines[0].text, lines[0], "Taken from the first line of the letter. Check that this is the employer."))

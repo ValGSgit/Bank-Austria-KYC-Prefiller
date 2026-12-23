@@ -12,7 +12,7 @@ Prototype for the Bank Austria × 42 Vienna use case **KYC questionnaire pre-fil
 | Step | Who | What happens |
 | --- | --- | --- |
 | 1 Upload | Staff | Choose *new customer* or *existing customer with a change*, add documents. Files are checked before anything is read ([upload rules](SECURITY.md#uploads)). |
-| 2 Read | Service | PDFs, scans and photos are opened in a separate, restricted process. Photos are cut out and evened, scans straightened. Two OCR engines read every line; where they differ, a person checks. |
+| 2 Read | Service | PDFs, scans and photos are opened in a separate, restricted process. Pages are cut out of photos and evened, scans straightened. Two OCR engines read every line; where they differ, a person checks. |
 | 3 Extract | Service | Rules for labels, boxes and the sentences of letters. An optional language model on the bank's own hardware may point at values the rules missed. |
 | 4 Check and map | Service | One value per field by source priority. The passport's check digits prove numbers and dates. Conflicts, unconfirmed scan values and expired IDs are flagged. |
 | 5 Review | Staff | "Needs attention" first, source line highlighted, inline format checks, form preview. |
@@ -25,14 +25,14 @@ Architecture and data model: [docs/architecture.md](docs/architecture.md) · API
 Requirements: Python 3.13, [Tesseract](https://github.com/tesseract-ocr/tesseract) 5, Node.js 20.19 or newer (or 22.12 and up).
 
 ```bash
-# Debian/Ubuntu: the first OCR engine, with German
+# Debian/Ubuntu: the second OCR engine, with German
 sudo apt install tesseract-ocr tesseract-ocr-deu
 
 # API on http://localhost:8000 (interactive docs at /docs)
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install --require-hashes -r requirements.txt -r requirements-dev.txt
-python -m scripts.get_ocr_model    # model of the second OCR engine, 21 MB, checked by hash
+python -m scripts.get_ocr_model    # the first OCR engine's two networks, 31 MB, checked by hash
 uvicorn app.main:app --reload
 
 # Review screen on http://localhost:5173 (second terminal)
@@ -89,22 +89,30 @@ All limits have safe defaults and can be changed with environment variables:
 
 ## How accurate is it?
 
-`python -m scripts.measure_scans 25` makes up customers, prints their documents, scans or photographs them and compares the result. Measured on 23 Dec 2026, 200 values per row, on two CPU cores without a GPU:
+**On pictures made by others:** 105 photographed ID documents with invented people, from a public research set, never used before the code was final. 340 values:
 
-| Layout | File | Right, filled automatically | Right, person asked to check | Wrong, person warned | Wrong and not flagged | Time per customer |
+| Right, filled automatically | Right, person asked to check | Wrong or empty, person warned | Wrong and not flagged |
+| --- | --- | --- | --- |
+| 53.5% | 28.5% | 18.0% | 0.0% |
+
+Zero of 340 is a good sign, not a guarantee: the true share can still be close to 1%. In 120 real phone frames of pages the page was cut out correctly in 69% and wrongly in 6%. Sources, licences, results by document type and limits: [docs/public-data.md](docs/public-data.md).
+
+**On this project's own made-up documents:** `python -m scripts.measure_scans 25` makes up customers, prints their passport, Meldezettel and payslip, scans or photographs them and compares the result. Measured on 23 Dec 2026, 200 values per row. The time is per customer with three documents, two customers at once on two CPU cores without a GPU:
+
+| Layout | File | Right, filled automatically | Right, person asked to check | Wrong or empty, person warned | Wrong and not flagged | Time per customer |
 | --- | --- | --- | --- | --- | --- | --- |
-| Simple | Good scan | 83.0% | 16.0% | 1.0% | 0.0% | 3.3 s |
-| Simple | Typical scan | 89.0% | 9.5% | 1.5% | 0.0% | 2.0 s |
-| Simple | Poor scan | 87.0% | 12.0% | 1.0% | 0.0% | 2.3 s |
-| Real | PDF | 86.5% | 12.5% | 1.0% | 0.0% | 1.0 s |
-| Real | Typical scan | 67.0% | 31.5% | 1.5% | 0.0% | 3.1 s |
-| Real | Poor scan | 78.5% | 18.0% | 3.5% | 0.0% | 3.7 s |
-| Real | Phone photo | 67.5% | 30.0% | 2.5% | 0.0% | 5.5 s |
-| Real | Bad phone photo | 51.5% | 33.0% | 15.5% | 0.0% | 10.7 s |
+| Simple | Good scan | 97.5% | 1.5% | 1.0% | 0.0% | 10.8 s |
+| Simple | Typical scan | 98.0% | 0.5% | 1.5% | 0.0% | 11.3 s |
+| Simple | Poor scan | 96.5% | 2.0% | 1.5% | 0.0% | 11.5 s |
+| Real | PDF | 86.5% | 12.5% | 1.0% | 0.0% | 1.4 s |
+| Real | Typical scan | 73.0% | 26.5% | 0.5% | 0.0% | 11.5 s |
+| Real | Poor scan | 82.5% | 14.0% | 3.5% | 0.0% | 8.9 s |
+| Real | Phone photo | 72.5% | 25.0% | 2.5% | 0.0% | 11.3 s |
+| Real | Bad phone photo | 64.0% | 31.0% | 5.0% | 0.0% | 11.4 s |
 
-"Simple" prints one label and value per line. "Real" follows the official Meldezettel, a passport page, payslips with a letterhead and letters from employers. Letters and split addresses always go to a person, which explains most of the third column.
+"Simple" prints one label and value per line. "Real" follows the official Meldezettel, a passport page, payslips with a letterhead and letters from employers. Letters and split addresses always go to a person, which explains most of the fourth column.
 
-The rules and the layouts come from the same author, and the wear is artificial. **Real documents will do worse** until the rules are adapted to them, so repeat this with the bank's own (anonymised) samples before trusting any number. Handwriting is not supported: with a handwriting font 15 of 36 values were right, and all went to a person.
+These numbers are better than the public ones because the rules and the layouts come from the same author. No public Austrian Meldezettel or payslips were found. **Repeat both with the bank's own (anonymised) samples** before trusting any number. Handwriting is not supported.
 
 ### Using the bank's own form
 
@@ -123,8 +131,8 @@ Not measured with bank staff yet. The demo page has a timing test, and [docs/tim
 ## Tests
 
 ```bash
-cd backend && pytest        # pipeline, API, golden and security tests
-cd frontend && npm test && npm run build
+cd backend && ruff check . && mypy app && pytest    # style, types, then pipeline, API, golden and security tests
+cd frontend && npm run lint && npm test && npm run build
 ```
 
 `backend/tests/golden/` holds the expected output for each sample case. When a rule changes, the golden test shows which fields moved. CI runs both on every push.
@@ -133,10 +141,13 @@ cd frontend && npm test && npm run build
 
 ```
 backend/
-  app/main.py             REST API, security headers
+  app/main.py             puts the application together, security headers
+  app/routes/             REST API: sign-in, cases, exports
+  app/review.py           the rules of a review: edit, confirm, approve, audit entries
+  app/state.py            the store and the optional language model
   app/limits.py           stops oversized requests while they arrive
   app/uploads.py          upload validation
-  app/reader.py           opens documents, runs OCR (separate process)
+  app/reader/             opens documents, prepares photos, runs OCR (separate process)
   app/auth.py             sign-in for the pilot
   app/crypto.py           encryption and the audit chain
   app/store.py            encrypted case store (SQLite)
@@ -154,9 +165,10 @@ frontend/
   src/style.css           design tokens: spacing, type, colour
   src/validation.js       instant checks that mirror the API's
   src/views/              case list and intake, review screen
+  src/components/         document viewer, enlarged line, form preview, activity log
 shared/                   format cases that both test suites run
 deploy/                   example gateway configuration
-docs/                     architecture, API, decision records
+docs/                     architecture, API, accuracy on public pictures, decision records
 ```
 
 ## Project status

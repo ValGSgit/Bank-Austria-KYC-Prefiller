@@ -17,12 +17,12 @@ Staff corrections are the measure of accuracy: each one becomes a golden test ca
 
 ## Reading documents
 
-`pipeline/read.py` starts `reader.py` as a separate process, which opens the files and returns rows of text with their position.
+`pipeline/read.py` starts `app/reader` as a separate process, which opens the files and returns rows of text with their position.
 
 - **PDFs.** A PDF stores a form's labels and values as separate pieces, often one column after the other. The printed rows are rebuilt from character positions (PDFium). Each page is also read from its picture, to notice hidden or different text.
-- **Photos.** The four sides of the page are found, the page is laid flat, and shadows and grain are removed. Ordinary scans pass unchanged.
-- **Scans and photos.** The page is straightened, turned upright if needed and freed from the lines of the form. Tesseract finds and reads the lines, PP-OCRv6 reads each piece again. Where the two differ, the line is uncertain and its values are flagged ([decision 0007](decisions/0007-two-ocr-engines.md)).
-- **Machine-readable zone.** `mrz.py` reads the two or three coded lines of passports and ID cards. Their check digits prove that the number and dates were read correctly.
+- **Photos.** The four sides of the page are found, the page is laid flat and the light evened. The page is only cut out if its text lies inside the four sides; otherwise it was a bright part of a document, such as a portrait. Ordinary scans pass unchanged.
+- **Scans and photos.** The page is straightened and turned upright if needed. PP-OCRv6 finds the lines and reads them, Tesseract reads each one again. Where the two differ, the line is uncertain and its values are flagged ([decision 0007](decisions/0007-two-ocr-engines.md)).
+- **Machine-readable zone.** `mrz.py` reads the two or three coded lines of passports and ID cards. Their check digits prove that the number and dates were read correctly. A proven value is then looked up in the printed text (`printed.py`), which also works when no label is recognised. A value that is only in the coded lines goes to a person.
 
 ## Finding values
 
@@ -55,11 +55,16 @@ Statuses: `auto`, `flagged`, `missing`, `edited`, `checked`. Approval is refused
 - **Conflicts:** documents that disagree after normalisation flag the field and name both values.
 - **Confidence** below 0.85 flags the field.
 - **Scans:** name, date of birth, ID number and expiry date must be confirmed by the check digits or a second document. Otherwise a person compares them with the image.
+- **Names from other countries** always go to a person, because the reading engines do not know every accent.
 - **Expiry:** an ID valid-until date in the past flags the field, also when staff type it.
 - **Format:** a value read in the wrong format is flagged and has to be corrected.
 - **Spelling of names:** documents that spell a name differently, or print SS where ß may be meant, flag it.
 - **Same customer:** different names across documents ask staff to check that the documents belong together.
 - **Missing:** a field with no candidate is `missing`; fields with no document source (source of funds, PEP status) are always filled by staff.
+
+## Code
+
+`main.py` only puts the application together. `routes/` checks who asks and what was sent, `review.py` holds the rules of a review without anything about HTTP, `pipeline/` turns files into fields, and `reader/` is a program of its own.
 
 ## API
 

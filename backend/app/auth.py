@@ -57,7 +57,7 @@ class Sessions:
             recent = [t for t in self._failures.get(user, []) if now - t < LOCK_SECONDS]
             if len(recent) >= MAX_FAILURES:
                 raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
-            self._failures[user] = recent + [now]  # counted first, so parallel guesses cannot slip through
+            self._failures[user] = [*recent, now]  # counted first, so parallel guesses cannot slip through
             self._failures.move_to_end(user)
             while len(self._failures) > 10_000:
                 self._failures.popitem(last=False)

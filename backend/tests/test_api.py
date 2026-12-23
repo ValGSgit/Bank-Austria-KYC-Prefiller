@@ -5,8 +5,9 @@ from fastapi.testclient import TestClient
 
 from app import settings
 from app.export_docx import fill_template, placeholders
-from app.main import QUESTIONNAIRE, app
+from app.main import app
 from app.pipeline import load_questionnaire
+from app.settings import QUESTIONNAIRE
 
 client = TestClient(app, headers={"X-KYC": "1"})
 

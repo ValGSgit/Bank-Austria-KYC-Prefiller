@@ -86,7 +86,7 @@ export function createServer({ recorded, template, specs }) {
       const field = c.fields.find((f) => f.id === fieldId)
       if (!field) refuse(404, 'Field not found')
       const spec = specOf[fieldId]
-      if (body.value != null) {
+      if (typeof body.value === 'string') {
         const value = validValue(spec, body.value)
         if (value !== field.value) {
           log(c, { actor: USER, action: 'edited', field: fieldId, old: field.value, new: value })

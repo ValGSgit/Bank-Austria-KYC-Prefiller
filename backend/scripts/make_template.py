@@ -34,7 +34,7 @@ def add_rows(doc, rows: list[tuple[str, str]]) -> None:
     table.autofit = False
     for label, key in rows:
         cells = table.add_row().cells
-        for cell, width, text in zip(cells, (Cm(6), Cm(11)), (label, "{{" + key + "}}")):
+        for cell, width, text in zip(cells, (Cm(6), Cm(11)), (label, "{{" + key + "}}"), strict=True):
             cell.width = width
             p = cell.paragraphs[0]
             p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(5)
