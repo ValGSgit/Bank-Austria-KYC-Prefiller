@@ -16,3 +16,4 @@ real-data/
 *.db.lock
 *.key
 backend/models/
+.schemathesis/
