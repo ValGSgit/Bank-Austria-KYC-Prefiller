@@ -105,10 +105,15 @@ def test_lost_accent_in_a_name_is_flagged(tmp_path):
     assert f.status.value == "flagged"
 
 
+def test_value_position_on_a_scan(tmp_path):
+    f = fields(save(tmp_path, "p.jpg", scan(form_pdf(PASSPORT, ZONE), seed=2)))
+    assert f["full_name"].source.box[0] > 0.45 and f["id_number"].source.box[0] > 0.45
+
+
 def test_page_position_and_image_are_kept(tmp_path):
     result = run_pipeline([save(tmp_path, "p.pdf", form_pdf(PASSPORT))], today=TODAY)
     x0, y0, x1, y1 = next(f for f in result.fields if f.id == "dob").source.box
-    assert 0 < x0 < x1 < 1 and 0.1 < y0 < y1 < 0.25
+    assert 0.48 < x0 < x1 < 0.6 and 0.1 < y0 < y1 < 0.25  # the date in the right column, without its label
     assert result.images[(0, 1)].startswith(b"\xff\xd8\xff")
 
 
@@ -128,6 +133,8 @@ def test_hidden_text_in_a_pdf_is_flagged(tmp_path):
     f = fields(save(tmp_path, "p.pdf", out.getvalue()))
     assert "differs from what the page shows" in f["id_expiry"].note
     assert f["id_number"].status.value == "auto"
+    # Stored words may stand elsewhere than the shown ones, so the whole line is marked.
+    assert f["id_expiry"].source.box[0] < 0.15 < f["id_number"].source.box[0]
 
 
 def test_the_broken_file_is_named(tmp_path):

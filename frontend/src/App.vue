@@ -17,10 +17,10 @@ async function leave() {
     <div class="topbar-inner">
       <div class="brand">
         <RouterLink to="/" class="product">KYC Pre-fill</RouterLink>
-        <span class="tag">{{ session.mode === 'pilot' ? 'Pilot for Bank Austria' : 'Prototype for Bank Austria · use sample documents only' }}</span>
+        <span class="tag">{{ session.mode === 'pilot' ? 'Pilot for Bank Austria' : 'Prototype for Bank Austria · sample data only' }}</span>
       </div>
       <span v-if="session.user" class="user">
-        <span class="avatar" aria-hidden="true">{{ initials }}</span>{{ session.user }}
+        <span class="avatar" aria-hidden="true">{{ initials }}</span><span class="name">{{ session.user }}</span>
         <button v-if="session.mode === 'pilot'" class="leave" @click="leave">Sign out</button>
       </span>
     </div>
@@ -44,5 +44,10 @@ async function leave() {
   width: 32px; height: 32px; border-radius: 50%; background: #3a3a3c; color: #fff;
   display: flex; align-items: center; justify-content: center; font-size: var(--text-xs); font-weight: 600;
 }
-@media (max-width: 640px) { .topbar-inner { padding: var(--space-3) var(--space-5); } }
+@media (max-width: 640px) {
+  .topbar-inner { padding: var(--space-2) var(--space-5); flex-wrap: nowrap; gap: var(--space-3); }
+  .brand { flex-direction: column; gap: 2px; }
+  .user { flex: none; }
+  .user .name { display: none; }
+}
 </style>

@@ -24,6 +24,7 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - **Permissive licences only** (no GPL or AGPL): the bank must be able to use this. Add packages to `requirements.in` and rerun pip-compile.
 - **Validate at the API.** Uploads go through `uploads.py`, typed values through `inputs.py`; `frontend/src/validation.js` only mirrors them. Add format cases to `shared/validation_cases.json`; both test suites run it.
 - **No raw HTML rendering** (`v-html`, `innerHTML`). Use the tokens in `frontend/src/style.css` for spacing, type and colour.
+- **The demo page must answer like the service.** `frontend/demo/server.js` repeats the review rules. After changing them in `main.py`, `inputs.py` or the reading, run `python -m scripts.record_demo` and `npm test`.
 - See SECURITY.md for the full rule set and what is still missing before real data.
 
 ## Commands
@@ -31,6 +32,7 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - Backend tests: `cd backend && pytest`
 - API: `cd backend && uvicorn app.main:app --reload`
 - Frontend: `cd frontend && npm install && npm run dev`, test with `npm test`, build with `npm run build`
+- Demo page without a server: `npm run build:demo` writes one file, `frontend/dist-demo/index.html`
 
 ## Stack
 

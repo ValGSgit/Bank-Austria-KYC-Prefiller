@@ -26,7 +26,7 @@ class Source(BaseModel):
     page: int          # 1-based
     line: int          # 1-based line number on that page
     text: str          # the full source line, shown in the viewer
-    box: tuple[float, float, float, float] | None = None  # where the line is on the page, as fractions
+    box: tuple[float, float, float, float] | None = None  # where the value is on the page, as fractions
 
 
 class Suggestion(BaseModel):

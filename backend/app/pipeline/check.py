@@ -142,7 +142,7 @@ def build_fields(
             method=best.method,
             source=Source(
                 document=best.line.document, doc_type=best.line.doc_type,
-                page=best.line.page, line=best.line.number, text=best.line.text, box=best.line.box,
+                page=best.line.page, line=best.line.number, text=best.line.text, box=best.line.box_of(best.printed),
             ),
         )
         records.append(

@@ -5,6 +5,7 @@ __pycache__/
 .env
 node_modules/
 dist/
+dist-demo/
 .DS_Store
 # never commit real customer documents
 uploads/

@@ -30,7 +30,7 @@ VIEW_WIDTH = 1400
 PAGE_TIMEOUT = 40            # seconds for one OCR pass; a readable page needs about one
 ZONE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<"
 
-Row = dict  # {"text", "box": [x0, y0, x1, y1] as fractions of the page, "conf": 0..1 or None, "others": more readings}
+Row = dict  # {"text", "box": [x0, y0, x1, y1] as fractions of the page, "words": [[text, x0, x1]], "conf": 0..1 or None, "others": more readings}
 
 
 class Unreadable(Exception):
@@ -79,6 +79,7 @@ def _ocr_rows(image: Image.Image, language: str, *options: str) -> list[Row]:
         y1 = max(int(w["top"]) + int(w["height"]) for w in words)
         rows.append({
             "text": " ".join(w["text"] for w in words),
+            "words": [[w["text"], int(w["left"]) / image.width, (int(w["left"]) + int(w["width"])) / image.width] for w in words],
             "box": [x0 / image.width, y0 / image.height, x1 / image.width, y1 / image.height],
             "conf": min(float(w["conf"]) for w in words) / 100,  # a row is as sure as its weakest word
         })
@@ -176,6 +177,7 @@ def _pdf_rows(page: pdfium.PdfPage) -> list[Row]:
             rows.append((middle, [w]))
     return [{
         "text": " ".join(w[0] for w in sorted(row, key=lambda w: w[1])),
+        "words": [[w[0], (w[1] - left) / width, (w[3] - left) / width] for w in sorted(row, key=lambda w: w[1])],
         "box": [(min(w[1] for w in row) - left) / width, (top - max(w[4] for w in row)) / height,
                 (max(w[3] for w in row) - left) / width, (top - min(w[2] for w in row)) / height],
         "conf": None,

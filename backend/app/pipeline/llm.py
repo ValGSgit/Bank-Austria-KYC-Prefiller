@@ -117,5 +117,5 @@ class LocalLLM:
             except InvalidValue:
                 continue
             if value:
-                found[fid] = Candidate(fid, value, CONFIDENCE, line, method="llm")
+                found[fid] = Candidate(fid, value, CONFIDENCE, line, method="llm", printed=text)
         return list(found.values())

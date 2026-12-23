@@ -147,9 +147,9 @@ const pageShape = ref(1.414) // height divided by width
 const closeUp = computed(() => {
   const s = mark.value && readFrom(selected.value)
   if (!s) return null
-  const x = Math.max(0, s.box[0] - 0.01)
+  const x = Math.max(0, s.box[0] - 0.02)
   const y = Math.max(0, s.box[1] - 0.004)
-  const w = Math.min(1 - x, s.box[2] - s.box[0] + 0.02)
+  const w = Math.min(1 - x, s.box[2] - s.box[0] + 0.04)
   const h = Math.min(1 - y, s.box[3] - s.box[1] + 0.008)
   if (w <= 0 || h <= 0) return null
   return {
@@ -184,13 +184,18 @@ function sourceText(f) {
 async function goToOpen(after) {
   const list = rejected.value ? fields.value.filter((f) => fieldErrors.value[f.id]) : openFields.value
   if (!list.length) return
-  const i = list.findIndex((f) => f.id === after)
-  const next = list[(i + 1) % list.length]
+  const order = fields.value.map((f) => f.id)
+  const next = list.find((f) => after && order.indexOf(f.id) > order.indexOf(after)) || list[0]
   filter.value = rejected.value ? 'all' : 'open'
   view.value = 'fields'
   select(next)
   await nextTick()
-  document.getElementById(`f-${next.id}`)?.focus()
+  const input = document.getElementById(`f-${next.id}`)
+  if (!input) return
+  // On a touch screen focus opens the keyboard: only do that when there is something to type.
+  const toType = !next.value || fieldErrors.value[next.id]
+  if (toType || !matchMedia('(pointer: coarse)').matches) input.focus()
+  input.closest('.row').scrollIntoView({ block: 'center' })
 }
 
 function onEdit(field, event) {
@@ -209,7 +214,9 @@ function onEdit(field, event) {
   run(api.editField(props.id, field.id, raw), field.id)
 }
 
-const onCheck = (field) => run(api.checkField(props.id, field.id), field.id)
+async function onCheck(field) {
+  if (await run(api.checkField(props.id, field.id), field.id) && counts.value.open) goToOpen(field.id)
+}
 
 function onApprove() {
   if (approved.value) return
@@ -217,10 +224,21 @@ function onApprove() {
   else goToOpen(null)
 }
 
+async function download(save) {
+  error.value = ''
+  try {
+    await save(props.id)
+    kase.value = await api.getCase(props.id) // the export is now in the audit log
+  } catch (e) {
+    error.value = e.status === 401 ? 'Your session has ended. Sign in again; saved values are kept.' : e.message
+  }
+}
+
 async function confirmApprove() {
   if (await run(api.approve(props.id))) {
     confirming.value = false
     view.value = 'preview'
+    window.scrollTo({ top: 0 }) // to the downloads
   }
 }
 </script>
@@ -256,10 +274,9 @@ async function confirmApprove() {
           {{ f.label }}<span class="count">{{ f.count }}</span>
         </button>
       </div>
-      <div class="actions">
-        <button v-if="!approved" :class="['btn', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
-        <button v-if="approved" class="btn btn-success">Approved</button>
-        <button v-else-if="canApprove" class="btn btn-primary" @click="onApprove">Approve</button>
+      <div v-if="!approved" class="actions">
+        <button :class="['btn next', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
+        <button v-if="canApprove" class="btn btn-primary" @click="onApprove">Approve</button>
         <button v-else-if="rejected" class="btn btn-dark" @click="onApprove">Correct {{ rejected }} rejected value{{ rejected === 1 ? '' : 's' }}</button>
         <button v-else class="btn btn-dark" @click="onApprove">Resolve {{ counts.open }} open field{{ counts.open === 1 ? '' : 's' }}</button>
       </div>
@@ -279,9 +296,9 @@ async function confirmApprove() {
     <div v-if="approved" role="status" class="alert alert-ok approved-bar">
       <span><strong>Approved and locked.</strong> The filled questionnaire and its audit log are ready.</span>
       <span class="links">
-        <a :href="api.exportDocxUrl(kase.id)">Download Word form</a>
-        <a :href="api.exportCsvUrl(kase.id)">CSV</a>
-        <a :href="api.exportUrl(kase.id)" target="_blank" rel="noopener noreferrer">JSON with sources</a>
+        <button class="link" @click="download(api.exportWord)">Download Word form</button>
+        <button class="link" @click="download(api.exportCsv)">CSV</button>
+        <button class="link" @click="download(api.exportJson)">JSON with sources</button>
       </span>
     </div>
 
@@ -344,7 +361,7 @@ async function confirmApprove() {
         <template v-if="view === 'fields'">
           <div v-for="s in sections" :key="s.name" class="group">
             <h2 class="eyebrow">{{ s.name }}</h2>
-            <div v-for="f in s.fields" :key="f.id" :class="['row', { selected: f.id === selectedId }]">
+            <div v-for="f in s.fields" :key="f.id" :class="['row', { selected: f.id === selectedId }]" @click="f.id === selectedId || select(f)">
               <div class="row-main">
                 <label :for="`f-${f.id}`">{{ f.label }}</label>
                 <input
@@ -359,6 +376,9 @@ async function confirmApprove() {
               <div class="meta-line">
                 <span>{{ sourceText(f) }}</span>
                 <span v-if="f.source">{{ Math.round(f.confidence * 100) }}% confidence</span>
+              </div>
+              <div v-if="f.id === selectedId && closeUp && !showText" class="close-up in-row" :style="closeUp.frame">
+                <img :src="api.pageUrl(kase.id, docIndex, activePage)" alt="Source line, enlarged" :style="closeUp.image" />
               </div>
               <div v-if="f.status === 'flagged' && f.note" class="note">
                 <span>{{ f.note }}</span>
@@ -419,8 +439,8 @@ async function confirmApprove() {
 .confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); border-color: var(--ink); }
 .confirm p + p { margin-top: var(--space-1); font-size: var(--text-md); }
 .approved-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-radius: var(--radius-lg); }
-.links { display: flex; gap: var(--space-5); }
-.approved-bar a { color: var(--ok-ink); font-weight: 600; }
+.links { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+.approved-bar .link { color: var(--ok-ink); font-weight: 600; }
 
 .columns { display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start; }
 .side { flex: 1 1 400px; min-width: 0; }
@@ -430,12 +450,13 @@ async function confirmApprove() {
 .doc-title { font-family: var(--font-serif); font-size: var(--text-lg); font-weight: 600; }
 .line { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
 .line.hit { background: var(--flag-bg); box-shadow: inset 0 0 0 1.5px var(--flag-line); }
-.link { border: 0; background: transparent; padding: 0; color: var(--brand-ink); font-size: var(--text-sm); text-decoration: underline; cursor: pointer; }
+.link { min-height: 44px; border: 0; background: transparent; padding: 0; color: var(--brand-ink); font-size: var(--text-sm); text-decoration: underline; cursor: pointer; }
 .close-up { position: relative; overflow: hidden; margin-bottom: var(--space-3); border: 2px solid var(--flag-line); border-radius: var(--radius-sm); }
 .close-up img { position: absolute; top: 0; height: auto; max-width: none; }
 .sheet { position: relative; border: 1px solid var(--line-soft); line-height: 0; }
 .sheet img { width: 100%; height: auto; }
-.mark { position: absolute; border: 2px solid var(--flag-line); border-radius: 4px; background: rgba(255, 213, 79, 0.25); pointer-events: none; }
+.in-row { display: none; margin: var(--space-3) 0 0; }
+.mark { position: absolute; box-sizing: border-box; border: 2px solid var(--flag-line); border-radius: 4px; background: rgba(255, 213, 79, 0.25); pointer-events: none; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); }
 .pager .btn:disabled { color: var(--placeholder); cursor: default; }
 .line-no { font-size: 11px; color: var(--placeholder); text-align: right; padding-top: 2px; }
@@ -469,8 +490,31 @@ async function confirmApprove() {
 .open { color: var(--flag-ink); font-style: italic; }
 
 @media (max-width: 640px) {
-  .wrap { padding: var(--space-5); }
-  .row-main label { flex-basis: 100%; }
+  .wrap { padding: var(--space-5) var(--space-5) 96px; }
+  /* One column: the questionnaire comes first, and the source line shows inside the selected field. */
+  .side { display: contents; }
+  .form { order: -1; }
+  .side > *, .form { flex: 1 1 100%; }
+  .in-row { display: block; }
+  .row-main label { flex: 1 1 0; }
+  .row-main .badge { order: 1; }
+  .row-main .input { order: 2; flex-basis: 100%; }
+  .confirm {
+    position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); box-shadow: 0 -8px 40px rgba(28, 28, 30, 0.3);
+  }
+  .confirm .actions .btn { flex: 1 1 auto; }
+  .step-line { width: 12px; }
+  .steps { gap: var(--space-1); }
+  .steps li { gap: var(--space-1); }
+  .status .actions {
+    position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; flex-wrap: nowrap;
+    padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(28, 28, 30, 0.08);
+  }
+  .status .actions .btn { flex: 1 1 auto; min-height: 48px; }
+  .status .actions .next { display: none; } /* the main button does the same */
+  .crumbs a { padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; }
   .preview { padding: var(--space-6); }
 }
 </style>

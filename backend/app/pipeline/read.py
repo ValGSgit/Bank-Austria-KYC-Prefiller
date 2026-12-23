@@ -61,8 +61,21 @@ class Line:
     text: str
     box: tuple[float, float, float, float] | None = None  # position on the page, as fractions
     confidence: float | None = None  # how sure OCR is; None when the text was stored in the file
+    words: tuple[tuple[str, float, float], ...] = ()  # each word with its left and right edge
     others: tuple[str, ...] = ()     # further OCR readings, for lines with names
     visible: bool = True             # False: the file's stored text differs from what the page shows
+
+    def box_of(self, value: str) -> tuple[float, float, float, float] | None:
+        """Where these words stand on the line. The whole line if they cannot be found."""
+        if self.box and not self.visible:  # the page shows other words, which may be longer than the stored ones
+            x0, y0, x1, y1 = self.box
+            return (x0, y0, min(1.0, max(x1, x0 + 0.6)), y1)
+        wanted = value.split()
+        texts = [_clean_line(w[0]) for w in self.words]
+        for i in range(len(texts) - len(wanted), -1, -1):  # from the right: the label comes first
+            if self.box and wanted and texts[i:i + len(wanted)] == wanted:
+                return (self.words[i][1], self.box[1], self.words[i + len(wanted) - 1][2], self.box[3])
+        return self.box
 
     @property
     def scanned(self) -> bool:
@@ -90,6 +103,7 @@ class _Row(BaseModel):
     box: tuple[Fraction, Fraction, Fraction, Fraction]
     conf: Annotated[float, Field(ge=0, le=1)] | None
     others: list[str] = []
+    words: list[tuple[str, Fraction, Fraction]] = []
 
 
 class _Page(BaseModel):
@@ -206,7 +220,7 @@ def _to_lines(name: str, pages: list[_Page]) -> list[Line]:
                 return lines  # far larger than any KYC document
             if text:
                 visible = page.seen is None or _is_visible(text, page.seen)
-                lines.append(Line(name, doc_type, p, n, text, row.box, row.conf,
+                lines.append(Line(name, doc_type, p, n, text, row.box, row.conf, tuple(row.words),
                                   tuple(_clean_line(o) for o in row.others), visible))
     return lines
 

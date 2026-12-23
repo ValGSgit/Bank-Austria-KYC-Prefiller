@@ -14,18 +14,36 @@ function messageFrom(body, status) {
   return `Request failed (${status})`
 }
 
-async function request(path, options = {}) {
+// The demo page (demo/) replaces this with a stand-in server inside the browser.
+let send = (path, options) => fetch(path, options)
+export const useServer = (server) => { send = server }
+
+async function call(path, options = {}) {
   let res
   try {
     // X-KYC proves the request comes from this page; other websites cannot send it.
-    res = await fetch(`/api${path}`, { credentials: 'same-origin', ...options, headers: { 'X-KYC': '1', ...options.headers } })
+    res = await send(`/api${path}`, { credentials: 'same-origin', ...options, headers: { 'X-KYC': '1', ...options.headers } })
   } catch {
     throw new ApiError('The service cannot be reached. Check that the API is running.', 0)
   }
-  const body = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(messageFrom(body, res.status), res.status, body?.detail)
-  return body
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new ApiError(messageFrom(body, res.status), res.status, body?.detail)
+  }
+  return res
 }
+
+const request = async (path, options) => (await call(path, options)).json()
+
+// Fetched here instead of linked, so an ended session shows a message and not a page of code.
+async function download(path, name) {
+  const url = URL.createObjectURL(await (await call(path)).blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+let save = download
+export const useDownload = (fn) => { save = (path, name) => fn(async () => (await call(path)).blob(), name) }
 
 const json = (method, data) => ({
   method,
@@ -35,11 +53,14 @@ const json = (method, data) => ({
 
 const enc = encodeURIComponent
 
+let pageUrl = (id, doc, page) => `/api/cases/${enc(id)}/documents/${doc}/pages/${page}`
+export const usePages = (fn) => { pageUrl = fn }
+
 export const api = {
   session: () => request('/session'),
   signIn: (user, password) => request('/session', json('POST', { user, password })),
   signOut: () => request('/session', { method: 'DELETE' }),
-  pageUrl: (id, doc, page) => `/api/cases/${enc(id)}/documents/${doc}/pages/${page}`,
+  pageUrl: (id, doc, page) => pageUrl(id, doc, page),
   limits: () => request('/limits'),
   listCases: () => request('/cases'),
   getCase: (id) => request(`/cases/${enc(id)}`),
@@ -52,7 +73,7 @@ export const api = {
   editField: (id, field, value) => request(`/cases/${enc(id)}/fields/${enc(field)}`, json('PATCH', { value })),
   checkField: (id, field) => request(`/cases/${enc(id)}/fields/${enc(field)}`, json('PATCH', { checked: true })),
   approve: (id) => request(`/cases/${enc(id)}/approve`, { method: 'POST' }),
-  exportUrl: (id) => `/api/cases/${enc(id)}/export`,
-  exportDocxUrl: (id) => `/api/cases/${enc(id)}/export.docx`,
-  exportCsvUrl: (id) => `/api/cases/${enc(id)}/export.csv`,
+  exportWord: (id) => save(`/cases/${enc(id)}/export.docx`, `${id}.docx`),
+  exportCsv: (id) => save(`/cases/${enc(id)}/export.csv`, `${id}.csv`),
+  exportJson: (id) => save(`/cases/${enc(id)}/export`, `${id}.json`),
 }

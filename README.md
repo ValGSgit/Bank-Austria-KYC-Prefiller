@@ -42,6 +42,10 @@ npm run dev
 
 The sample case `KYC-0142` loads on start, with two flagged and two missing fields. To try an upload, use `backend/samples/kyc-0142-pdf/` or the worn scans in `backend/samples/kyc-0142-scan/`.
 
+### Demo page without a server
+
+`cd frontend && npm run build:demo` writes one file, `frontend/dist-demo/index.html`, that opens on any phone. It shows the app's own screens with made-up documents that the real service read beforehand; it cannot read new files. The review rules are repeated in the browser (`frontend/demo/server.js`), and `npm test` compares their answers with the service's recorded ones. Record again after changing reading or rules: `cd backend && python -m scripts.record_demo`. The numbers on its proof page come from `scripts/record_proof.py`.
+
 ### Pilot mode: sign-in and encrypted storage
 
 By default the app runs as a demo: sample data, nothing written to disk, no sign-in. Pilot mode refuses to start unless all of these are set:

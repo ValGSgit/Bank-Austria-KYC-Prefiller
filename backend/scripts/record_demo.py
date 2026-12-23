@@ -1,0 +1,188 @@
+"""Records what the real service does with sample documents, for the demo page.
+
+The demo page (frontend/demo) runs without a server. It shows cases exactly as
+the service read them, and repeats the review rules in the browser. This script
+writes the readings, and a transcript of requests with the service's real
+answers; frontend/test/demo.test.js replays the transcript, so the two cannot
+drift apart unnoticed.
+
+Run from backend/: python -m scripts.record_demo
+"""
+
+import base64
+import io
+import json
+import zlib
+from itertools import combinations
+from pathlib import Path
+from zipfile import ZipFile
+
+import pypdfium2 as pdfium
+from fastapi.testclient import TestClient
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
+
+from app import main
+from app.export_docx import TEMPLATES
+from scripts.make_samples import SAMPLES, form_pdf, scan, zone
+
+FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
+OUT, TRANSCRIPT = FRONTEND / "demo" / "recorded", FRONTEND / "test" / "transcript.json"
+STAMPS = {"at", "seal"}
+
+
+def hidden_text_pdf(lines: list[str], shown: str, stored: str) -> bytes:
+    """A PDF whose page shows one value while its stored text says another."""
+    out = io.BytesIO()
+    c = Canvas(out, invariant=1)
+    c.setFont("Helvetica", 12)
+    for i, line in enumerate(lines):
+        y = 760 - 28 * i
+        if shown in line:
+            label = line.replace(shown, "")
+            c.drawString(64, y, label + stored)
+            c.setFillGray(1)
+            c.rect(60, y - 5, 460, 18, stroke=0, fill=1)
+            c.setFillGray(0)
+            c.drawImage(_picture_of(label + shown), 64, y - 5, width=460, height=18)
+        else:
+            c.drawString(64, y, line)
+    c.save()
+    return out.getvalue()
+
+
+def _picture_of(text: str):
+    out = io.BytesIO()
+    c = Canvas(out, pagesize=(460, 18))
+    c.setFont("Helvetica", 12)
+    c.drawString(0, 5, text)
+    c.save()
+    return ImageReader(pdfium.PdfDocument(out.getvalue())[0].render(scale=4).to_pil())
+
+
+def locked_pdf() -> bytes:
+    out = io.BytesIO()
+    c = Canvas(out, invariant=1, encrypt="secret")
+    c.drawString(64, 700, "Reisepass / Passport")
+    c.save()
+    return out.getvalue()
+
+
+def samples() -> dict[str, dict[str, bytes]]:
+    def folder(name): return {p.name: p.read_bytes() for p in sorted((SAMPLES / name).iterdir())}
+
+    # The printed number ends in 2, the machine-readable zone in 8, and the passport has expired.
+    passport = form_pdf(
+        ["Reisepass / Passport", "Name: Novak, Peter", "Nationality: ÖSTERREICH / AUSTRIA", "Date of birth: 23.07.1984",
+         "Passport no.: P7315502", "Date of expiry: 11.05.2024"], zone("NOVAK", "PETER", "P7315508", "23.07.1984", "11.05.2024"))
+    problem = {
+        "meldezettel.pdf": hidden_text_pdf(
+            ["Meldebestätigung", "Name: Novak, Peter", "Geburtsdatum: 23.07.1984", "Adresse: Lindengasse 12/3, 1070 Wien"],
+            "Lindengasse 12/3, 1070 Wien", "Am Hof 6a, 1010 Wien"),
+        "passport.jpg": scan(passport, seed=4),
+        "payslip.pdf": form_pdf(["Gehaltsabrechnung 11/2026", "Dienstgeber: Muster AG", "Dienstnehmer: Paul Nowotny", "Tätigkeit: Tischler"]),
+    }
+    return {
+        "scan": folder("kyc-0142-scan"),
+        "pdf": folder("kyc-0142-pdf"),
+        "problem": problem,
+        "locked": {"passport.pdf": locked_pdf()},
+    }
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.client = TestClient(main.app, headers={"X-KYC": "1"})
+
+    def send(self, method: str, path: str, body: dict | None = None) -> dict:
+        r = self.client.request(method, f"/api{path}", json=body)
+        kind = r.headers["content-type"]
+        answer = r.json() if "json" in kind else r.content.decode("utf-8-sig") if "csv" in kind else None
+        return {"method": method, "path": path, "body": body, "status": r.status_code, "answer": plain(answer)}
+
+    def upload(self, files: dict[str, bytes]) -> tuple[int, dict]:
+        r = self.client.post("/api/cases", files=[("files", (n, d)) for n, d in files.items()])
+        return r.status_code, r.json()
+
+
+def plain(value):
+    """Without times and seals, which differ on every run."""
+    if isinstance(value, dict):
+        return {k: plain(v) for k, v in value.items() if k not in STAMPS}
+    return [plain(v) for v in value] if isinstance(value, list) else value
+
+
+def steps(case_id: str) -> list[tuple]:
+    """A review with every kind of answer: accepted, refused, undone, locked."""
+    f = f"/cases/{case_id}/fields"
+    edits = [
+        ("source_funds", "  Salary\u200b  from   employment "), ("source_funds", "x" * 201), ("pep", "maybe"), ("pep", "no"),
+        ("dob", "31.02.1990"), ("dob", "14.03.2190"), ("dob", "1.2.1990"), ("id_number", "p 482 1937"), ("id_number", "12"),
+        ("full_name", "R2D2"), ("full_name", "Zoë O'Neil-Šárka"), ("id_expiry", "01.01.2020"), ("address", ""),
+        ("employer", "=SUM(A1)"), ("occupation", '<b>"Tischler"; Meister</b>'), ("nope", "x"),
+    ]
+    return [
+        ("GET", f"/cases/{case_id}"), ("POST", f"/cases/{case_id}/approve"), ("GET", f"/cases/{case_id}/export"),
+        *[("PATCH", f"{f}/{fid}", {"value": v}) for fid, v in edits],
+        ("GET", "/cases"),
+        ("PATCH", f"{f}/id_expiry", {"checked": True}), ("PATCH", f"{f}/id_expiry", {"checked": True}),
+        ("POST", f"/cases/{case_id}/approve"),
+        ("PATCH", f"{f}/address", {"value": "SUGGESTION"}),
+        *[("PATCH", f"{f}/{fid}", {"checked": True}) for fid in ("full_name", "dob", "nationality", "id_number", "address", "employer", "occupation")],
+        ("POST", f"/cases/{case_id}/approve"), ("POST", f"/cases/{case_id}/approve"),
+        ("PATCH", f"{f}/pep", {"value": "Yes"}),
+        ("GET", f"/cases/{case_id}/export.csv"), ("GET", f"/cases/{case_id}/export"), ("GET", f"/cases/{case_id}/export.docx"),
+        ("GET", f"/cases/{case_id}"), ("GET", "/cases"), ("GET", "/cases/KYC-9999"),
+    ]
+
+
+def main_() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob("*.jpg"):
+        old.unlink()
+    rec, readings, transcript = Recorder(), [], []
+    seed = rec.client.get("/api/cases/KYC-0142").json()
+    for name, files in samples().items():
+        for count in range(len(files), 0, -1):  # also every smaller set, since a document can be removed
+            for chosen in combinations(files, count):
+                status, body = rec.upload({n: files[n] for n in chosen})
+                reading = {"sample": name, "files": [{"name": n, "size": len(files[n])} for n in chosen], "status": status}
+                if status != 201:
+                    readings.append(reading | {"answer": body})
+                    continue
+                case_id = body["id"]
+                if count == len(files):
+                    for d, doc in enumerate(body["documents"]):
+                        for p in range(1, doc["pages"] + 1):
+                            image = rec.client.get(f"/api/cases/{case_id}/documents/{d}/pages/{p}").content
+                            (OUT / f"{name}-{Path(doc['name']).stem}-{p}.jpg").write_bytes(image)
+                    replay = []
+                    for method, path, *data in steps("KYC-0143"):
+                        data = data[0] if data else None
+                        if data and data.get("value") == "SUGGESTION":
+                            data = {"value": next(f for f in body["fields"] if f["id"] == "address")["suggestion"]["value"]}
+                        # The page numbers its own cases, so the transcript speaks of the first new one.
+                        step = rec.send(method, path.replace("KYC-0143", case_id), data)
+                        step["path"] = path
+                        if path == "/cases":
+                            step["answer"] = [c for c in step["answer"] if c["id"] in (case_id, "KYC-0142")]
+                        replay.append(json.loads(json.dumps(step).replace(case_id, "KYC-0143")))
+                    transcript.append({"sample": name, "steps": replay})
+                body = {k: v for k, v in body.items() if k not in ("id", "status")}
+                readings.append(reading | {"case": plain(body)})
+
+    def save(path, data): path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    save(OUT / "readings.json", {"seed": plain({k: v for k, v in seed.items() if k not in ("id", "status")}), "readings": readings,
+                           "limits": rec.client.get("/api/limits").json()})
+    save(TRANSCRIPT, transcript)
+    # The Word template: the page fills in document.xml and copies the other parts as they are, still compressed.
+    with ZipFile(TEMPLATES / f"{main.QUESTIONNAIRE}.docx") as z:
+        parts = [{"name": i.filename, "crc": i.CRC, "size": i.file_size,
+                  "deflated": base64.b64encode(zlib.compress(z.read(i), wbits=-15)).decode()}
+                 for i in z.infolist() if i.filename != "word/document.xml"]
+        save(OUT / "template.json", {"document": z.read("word/document.xml").decode("utf-8"), "parts": parts})
+    print(len(readings), "readings,", sum(len(t["steps"]) for t in transcript), "requests recorded")
+
+
+if __name__ == "__main__":
+    main_()

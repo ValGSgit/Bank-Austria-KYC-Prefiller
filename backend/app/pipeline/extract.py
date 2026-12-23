@@ -30,6 +30,7 @@ class Candidate:
     confidence: float
     line: Line
     method: str = "rule"
+    printed: str = ""  # the value as it stands on the line, before any change
 
 
 def _title(raw: str) -> str:
@@ -122,7 +123,7 @@ def extract_rules(lines: list[Line]) -> list[Candidate]:
             value, conf = transform(m.group(1)) if transform else (m.group(1).strip(), 0.9)
             if line.confidence is not None:
                 conf = min(conf, line.confidence)  # a scan is only as sure as its OCR
-            out.append(Candidate(field, value, conf, line))
+            out.append(Candidate(field, value, conf, line, printed=m.group(1).strip()))
     return _join_names(out)
 
 
