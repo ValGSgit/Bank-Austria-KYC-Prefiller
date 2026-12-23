@@ -2,6 +2,7 @@
 
 import io
 import subprocess
+import sys
 from datetime import date
 
 import pytest
@@ -181,5 +182,27 @@ def test_reader_gets_no_secrets_and_stops_in_time(tmp_path, monkeypatch):
 def test_reader_output_is_not_trusted(tmp_path, monkeypatch):
     path = save(tmp_path, "p.pdf", form_pdf(PASSPORT))
     monkeypatch.setattr(settings, "OCR_LANGUAGE", "no-such-language")  # Tesseract fails, the process ends with an error
+    with pytest.raises(DocumentUnreadable, match="could not be read"):
+        read_documents([path])
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="network namespaces are a Linux feature")
+def test_reader_has_no_network():
+    code = ("import socket\nfrom app.reader import _leave_network\nserver = socket.create_server(('127.0.0.1', 0))\n"
+            "if not _leave_network(): print('not possible here'); raise SystemExit\n"
+            "try: socket.create_connection(server.getsockname(), 2); print('connected')\nexcept OSError: print('cut off')")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30).stdout.strip()
+    if out == "not possible here":
+        pytest.skip("this system does not allow it; the application logs a warning")
+    assert out == "cut off"
+
+
+def test_a_reader_that_floods_or_points_elsewhere_is_stopped(tmp_path, monkeypatch):
+    path = save(tmp_path, "p.pdf", form_pdf(PASSPORT))
+    monkeypatch.setattr(read, "MAX_RESULT", 100)
+    with pytest.raises(DocumentUnreadable, match="could not be read"):
+        read_documents([path])
+    monkeypatch.undo()
+    monkeypatch.setattr(read, "MAX_IMAGE", 100)
     with pytest.raises(DocumentUnreadable, match="could not be read"):
         read_documents([path])

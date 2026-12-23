@@ -16,6 +16,7 @@ const showText = ref(false)
 const filter = ref('all')
 const view = ref('fields')
 const confirming = ref(false)
+const forms = ref([]) // file types the bank's form exists in
 
 const SECTION_ORDER = ['Identity', 'Address', 'Occupation and funds', 'Risk']
 const DOC_LABEL = { passport: 'Passport', meldezettel: 'Meldezettel', payslip: 'Payslip' }
@@ -30,6 +31,7 @@ async function load() {
     kase.value = await api.getCase(props.id)
     const first = kase.value.fields.find(isOpen) || kase.value.fields[0]
     if (first) select(first)
+    forms.value = (await api.limits()).forms
   } catch (e) {
     error.value = e.message
   }
@@ -296,7 +298,8 @@ async function confirmApprove() {
     <div v-if="approved" role="status" class="alert alert-ok approved-bar">
       <span><strong>Approved and locked.</strong> The filled questionnaire and its audit log are ready.</span>
       <span class="links">
-        <button class="link" @click="download(api.exportWord)">Download Word form</button>
+        <button v-if="forms.includes('docx')" class="link" @click="download(api.exportWord)">Download Word form</button>
+        <button v-if="forms.includes('pdf')" class="link" @click="download(api.exportPdf)">Download PDF form</button>
         <button class="link" @click="download(api.exportCsv)">CSV</button>
         <button class="link" @click="download(api.exportJson)">JSON with sources</button>
       </span>

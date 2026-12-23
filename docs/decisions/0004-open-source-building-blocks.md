@@ -1,6 +1,6 @@
 # 0004: Open-source building blocks
 
-Date: 22 Dec 2026 · Status: accepted
+Date: 22 Dec 2026 · Status: accepted; the choice of OCR was extended by [0007](0007-two-ocr-engines.md)
 
 ## Context
 

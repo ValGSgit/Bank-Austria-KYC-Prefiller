@@ -28,7 +28,7 @@ def zone(surname: str, given: str, number: str, dob: str, expiry: str) -> list[s
         return d[8:10] + d[3:5] + d[0:2]
     n, b, e, optional = number.ljust(9, "<"), short(dob), short(expiry), "<" * 14
     n, b, e = n + check_digit(n), b + check_digit(b), e + check_digit(e)
-    return [f"P<AUT{surname}<<{given.replace(' ', '<')}".ljust(44, "<")[:44],
+    return [f"P<AUT{surname.replace(' ', '<')}<<{given.replace(' ', '<')}".ljust(44, "<")[:44],
             f"{n}AUT{b}F{e}{optional}<{check_digit(n + b + e + optional + '<')}"]
 
 

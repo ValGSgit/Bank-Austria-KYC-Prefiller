@@ -67,6 +67,60 @@
     "passed": true
    }
   ],
+  "forms": [
+   {
+    "name": "Pdf form has every field",
+    "passed": true
+   },
+   {
+    "name": "Pdf export is filled and editable",
+    "passed": true
+   },
+   {
+    "name": "Pdf never drops a letter silently",
+    "passed": true
+   },
+   {
+    "name": "Pdf needs approval",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Vor- und Nachname-full name]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Staatsb\\xfcrgerschaft:-nationality]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Wohnadresse-address]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[PEP-pep]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[case id-case id]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Steuerliche Ans\\xe4ssigkeit-None]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Name der Mutter-None]",
+    "passed": true
+   },
+   {
+    "name": "New fields get usable names",
+    "passed": true
+   },
+   {
+    "name": "A form is analysed without changing anything",
+    "passed": true
+   }
+  ],
   "llm": [
    {
     "name": "Value points at its line",
@@ -238,6 +292,200 @@
    },
    {
     "name": "Reader output is not trusted",
+    "passed": true
+   },
+   {
+    "name": "Reader has no network",
+    "passed": true
+   },
+   {
+    "name": "A reader that floods or points elsewhere is stopped",
+    "passed": true
+   }
+  ],
+  "real_layouts": [
+   {
+    "name": "Official form with boxes",
+    "passed": true
+   },
+   {
+    "name": "Only the address someone leaves",
+    "passed": true
+   },
+   {
+    "name": "Address from boxes on a scan is always checked",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg M\\xfcller-L\\xfcdenscheidt]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[G\\xfcnther Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Bj\\xf6rn Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Bj\\xf6rn Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[G\\xfcnther Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas M\\xfcller-L\\xfcdenscheidt]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria Kova\\u010d]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters are mostly right",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05.06.2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 06 2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 JUN 2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 M\\xc4R/MAR 2003-05.03.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 XYZ 2003-None]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[soon-None]",
+    "passed": true
+   },
+   {
+    "name": "Phone photo of a whole case",
+    "passed": true
+   },
+   {
+    "name": "Page is cut out of a photo but a scan is left alone",
+    "passed": true
+   },
+   {
+    "name": "Engines that disagree lower the confidence",
+    "passed": true
+   },
+   {
+    "name": "Lost spaces are put back",
     "passed": true
    }
   ],
@@ -546,40 +794,100 @@
  },
  "levels": [
   {
-   "quality": "good",
-   "dpi": 300,
+   "layout": "simple",
+   "file": "good scan",
    "values": 200,
    "customers": 25,
-   "seconds": 2.6,
-   "auto": 158,
-   "check": 23,
-   "flagged": 19,
+   "seconds": 3.3,
+   "auto": 166,
+   "check": 32,
+   "flagged": 2,
    "silent": 0,
-   "wrong_names": 15
+   "wrong_names": 2
   },
   {
-   "quality": "typical",
-   "dpi": 200,
+   "layout": "simple",
+   "file": "typical scan",
    "values": 200,
    "customers": 25,
-   "seconds": 2.2,
-   "auto": 167,
-   "check": 16,
-   "flagged": 17,
+   "seconds": 2.0,
+   "auto": 178,
+   "check": 19,
+   "flagged": 3,
    "silent": 0,
-   "wrong_names": 16
+   "wrong_names": 3
   },
   {
-   "quality": "poor",
-   "dpi": 150,
+   "layout": "simple",
+   "file": "poor scan",
    "values": 200,
    "customers": 25,
-   "seconds": 2.5,
-   "auto": 153,
-   "check": 27,
-   "flagged": 20,
+   "seconds": 2.3,
+   "auto": 174,
+   "check": 24,
+   "flagged": 2,
    "silent": 0,
-   "wrong_names": 14
+   "wrong_names": 2
+  },
+  {
+   "layout": "real",
+   "file": "PDF",
+   "values": 200,
+   "customers": 25,
+   "seconds": 1.0,
+   "auto": 173,
+   "check": 25,
+   "flagged": 2,
+   "silent": 0,
+   "wrong_names": 2
+  },
+  {
+   "layout": "real",
+   "file": "typical scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 3.1,
+   "auto": 134,
+   "check": 63,
+   "flagged": 3,
+   "silent": 0,
+   "wrong_names": 1
+  },
+  {
+   "layout": "real",
+   "file": "poor scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 3.7,
+   "auto": 157,
+   "check": 36,
+   "flagged": 7,
+   "silent": 0,
+   "wrong_names": 6
+  },
+  {
+   "layout": "real",
+   "file": "phone photo",
+   "values": 200,
+   "customers": 25,
+   "seconds": 5.5,
+   "auto": 135,
+   "check": 60,
+   "flagged": 5,
+   "silent": 0,
+   "wrong_names": 5
+  },
+  {
+   "layout": "real",
+   "file": "bad phone photo",
+   "values": 200,
+   "customers": 25,
+   "seconds": 10.7,
+   "auto": 103,
+   "check": 66,
+   "flagged": 31,
+   "silent": 0,
+   "wrong_names": 5
   }
  ],
  "frontend": {

@@ -3,8 +3,9 @@ import { nextTick, ref } from 'vue'
 import App from '../src/App.vue'
 import HowItWorks from './HowItWorks.vue'
 import Proof from './Proof.vue'
+import TimeIt from './TimeIt.vue'
 
-const TABS = [['try', 'Try it'], ['how', 'How it works'], ['proof', 'Proof']]
+const TABS = [['try', 'Try it'], ['how', 'How'], ['proof', 'Proof'], ['time', 'Time it']]
 const tab = ref('try')
 const scrolled = {}
 
@@ -23,6 +24,7 @@ async function open(id) {
   <div v-show="tab === 'try'"><App /></div>
   <HowItWorks v-if="tab === 'how'" />
   <Proof v-if="tab === 'proof'" />
+  <TimeIt v-if="tab === 'time'" />
 </template>
 
 <style scoped>

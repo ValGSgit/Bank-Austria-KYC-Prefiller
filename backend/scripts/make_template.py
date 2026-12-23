@@ -10,6 +10,8 @@ from docx import Document
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen.canvas import Canvas
 
 from app.export_docx import TEMPLATES
 from app.pipeline import load_questionnaire
@@ -42,7 +44,32 @@ def add_rows(doc, rows: list[tuple[str, str]]) -> None:
             underline_row(cell)
 
 
+def pdf_form() -> None:
+    """The same form as a fillable PDF."""
+    c = Canvas(str(TEMPLATES / f"{NAME}.pdf"), pagesize=A4, invariant=1)
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(57, 780, "KYC questionnaire, private customer")
+    c.setFont("Helvetica", 10)
+    c.drawString(57, 762, "Placeholder form for the prototype. Not an official Bank Austria document.")
+    groups = [("Case", [("Case", "case_id"), ("Customer type", "customer_type")])]
+    groups += [(s, [(f["label"], f["id"]) for f in fields]) for s, fields in groupby(load_questionnaire(NAME), key=lambda f: f["section"])]
+    groups += [("Approval", [("Approved by", "approved_by"), ("Approved on", "approved_on")])]
+    y = 730
+    for section, rows in groups:
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(57, y, section)
+        y -= 26
+        for label, key in rows:
+            c.setFont("Helvetica", 10)
+            c.drawString(57, y + 5, label)
+            c.acroForm.textfield(name=key, tooltip=label, x=220, y=y, width=318, height=19, fontSize=10, borderWidth=0.5, forceBorder=True)
+            y -= 25
+        y -= 8
+    c.save()
+
+
 def main() -> None:
+    pdf_form()
     doc = Document()
     doc.core_properties.author = "KYC Pre-fill prototype"
     doc.core_properties.title = "KYC questionnaire, private customer"

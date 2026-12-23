@@ -12,18 +12,23 @@ Run from backend/: python -m scripts.record_demo
 import base64
 import io
 import json
+import random
+import tempfile
 import zlib
 from itertools import combinations
 from pathlib import Path
 from zipfile import ZipFile
 
 import pypdfium2 as pdfium
+from PIL import Image
 from fastapi.testclient import TestClient
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from app import main
 from app.export_docx import TEMPLATES
+from app.pipeline import run_pipeline
+from scripts import measure_scans, realistic  # measure_scans registers the font
 from scripts.make_samples import SAMPLES, form_pdf, scan, zone
 
 FRONTEND = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -60,12 +65,45 @@ def _picture_of(text: str):
     return ImageReader(pdfium.PdfDocument(out.getvalue())[0].render(scale=4).to_pil())
 
 
+def lighter(image: bytes) -> bytes:
+    """The demo is one file for a phone, so its page images are smaller than the service's own."""
+    picture, out = Image.open(io.BytesIO(image)), io.BytesIO()
+    picture.thumbnail((1100, 2200))
+    picture.save(out, "JPEG", quality=55, optimize=True)
+    return out.getvalue()
+
+
 def locked_pdf() -> bytes:
     out = io.BytesIO()
     c = Canvas(out, invariant=1, encrypt="secret")
     c.drawString(64, 700, "Reisepass / Passport")
     c.save()
     return out.getvalue()
+
+
+def photos() -> dict[str, bytes]:
+    """The official form's layout, a passport page and a payslip, photographed with a phone."""
+    _, docs = realistic.customer(random.Random(12))
+    return {f"{name}.jpg": realistic.photo(pdf, seed) for seed, (name, pdf) in enumerate(docs.items())}
+
+
+def timing() -> dict:
+    """Two customers of the same difficulty for the timing test: one is typed by hand, one is pre-filled."""
+    out = {}
+    for name, seed in (("a", 31), ("b", 47)):
+        truth, docs = realistic.customer(random.Random(seed), forms=(realistic.meldezettel, realistic.payslip))
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for i, (kind, pdf) in enumerate(docs.items()):
+                paths.append(Path(tmp) / f"{kind}.jpg")
+                paths[-1].write_bytes(scan(pdf, seed + i))
+            result = run_pipeline(paths)
+        for (d, p), image in result.images.items():
+            (OUT / f"time_{name}-{result.documents[d].name.split('.')[0]}-{p}.jpg").write_bytes(lighter(image))
+        out[name] = {"truth": truth, "documents": [d.name for d in result.documents],
+                     "fields": [{k: v for k, v in f.model_dump(mode="json").items() if k in ("id", "label", "value", "status", "note")}
+                                for f in result.fields if f.id in truth]}
+    return out
 
 
 def samples() -> dict[str, dict[str, bytes]]:
@@ -84,7 +122,7 @@ def samples() -> dict[str, dict[str, bytes]]:
     }
     return {
         "scan": folder("kyc-0142-scan"),
-        "pdf": folder("kyc-0142-pdf"),
+        "photo": photos(),
         "problem": problem,
         "locked": {"passport.pdf": locked_pdf()},
     }
@@ -155,7 +193,7 @@ def main_() -> None:
                     for d, doc in enumerate(body["documents"]):
                         for p in range(1, doc["pages"] + 1):
                             image = rec.client.get(f"/api/cases/{case_id}/documents/{d}/pages/{p}").content
-                            (OUT / f"{name}-{Path(doc['name']).stem}-{p}.jpg").write_bytes(image)
+                            (OUT / f"{name}-{Path(doc['name']).stem}-{p}.jpg").write_bytes(lighter(image))
                     replay = []
                     for method, path, *data in steps("KYC-0143"):
                         data = data[0] if data else None
@@ -173,8 +211,9 @@ def main_() -> None:
 
     def save(path, data): path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     save(OUT / "readings.json", {"seed": plain({k: v for k, v in seed.items() if k not in ("id", "status")}), "readings": readings,
-                           "limits": rec.client.get("/api/limits").json()})
+                           "limits": rec.client.get("/api/limits").json() | {"forms": ["docx"]}})  # the page can only fill the Word form
     save(TRANSCRIPT, transcript)
+    save(OUT / "timing.json", timing())
     # The Word template: the page fills in document.xml and copies the other parts as they are, still compressed.
     with ZipFile(TEMPLATES / f"{main.QUESTIONNAIRE}.docx") as z:
         parts = [{"name": i.filename, "crc": i.CRC, "size": i.file_size,

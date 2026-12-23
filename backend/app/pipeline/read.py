@@ -7,6 +7,7 @@ This module starts it, checks what comes back and classifies the documents.
 from __future__ import annotations
 
 import difflib
+import logging
 import os
 import re
 import shutil
@@ -20,14 +21,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from .. import settings
 
+log = logging.getLogger(__name__)
+
 DOC_TYPE_KEYWORDS = {
-    "passport": ("reisepass", "passport", "personalausweis", "identity card"),
-    "meldezettel": ("meldebestätigung", "meldezettel", "meldebestaetigung"),
-    "payslip": ("gehaltsabrechnung", "lohnzettel", "payslip", "lohnabrechnung", "bezugsabrechnung"),
+    "passport": ("reisepass", "passport", "personalausweis", "identity card", "p<aut"),
+    "meldezettel": ("meldebestätigung", "meldezettel", "meldebestaetigung", "zentralen melderegister",
+                    "anmeldung der unterkunft", "nachname (in blockschrift)"),
+    "payslip": ("gehaltsabrechnung", "lohnzettel", "payslip", "lohnabrechnung", "bezugsabrechnung", "gehaltszettel", "entgeltabrechnung",
+                "arbeitsbestätigung", "beschäftigungsbestätigung", "dienstbestätigung", "einkommensbestätigung", "dienstzettel"),
 }
 
 REASONS = {
@@ -42,6 +47,7 @@ REASONS = {
     "no_text": "has no readable text. Scan it again, straight and in focus.",
 }
 
+MAX_RESULT, MAX_IMAGE = 32 * 1024 * 1024, 8 * 1024 * 1024  # bytes accepted from the reader: all text, one page image
 BACKEND = Path(__file__).resolve().parents[2]
 _slots = threading.BoundedSemaphore(2)  # documents of at most two cases are read at the same time
 
@@ -62,7 +68,7 @@ class Line:
     box: tuple[float, float, float, float] | None = None  # position on the page, as fractions
     confidence: float | None = None  # how sure OCR is; None when the text was stored in the file
     words: tuple[tuple[str, float, float], ...] = ()  # each word with its left and right edge
-    others: tuple[str, ...] = ()     # further OCR readings, for lines with names
+    others: tuple[str, ...] = ()     # what the other OCR engine read
     visible: bool = True             # False: the file's stored text differs from what the page shows
 
     def box_of(self, value: str) -> tuple[float, float, float, float] | None:
@@ -116,26 +122,35 @@ class _Result(BaseModel):
     error: str | None = None
 
 
+class _Answer(BaseModel):
+    offline: bool
+    files: list[_Result]
+
+
 def _run_reader(folder: Path) -> list[_Result] | None:
     """None if the process crashed. Its environment holds nothing but the search path."""
-    command = [sys.executable, "-m", "app.reader", str(folder), settings.OCR_LANGUAGE, settings.OCR_NAME_LANGUAGES,
+    command = [sys.executable, "-m", "app.reader", str(folder), settings.OCR_LANGUAGE,
                str(settings.MAX_PDF_PAGES), str(settings.READ_TIMEOUT)]
     env = {k: os.environ[k] for k in ("PATH", "TESSDATA_PREFIX", "SYSTEMROOT", "LD_LIBRARY_PATH") if k in os.environ}
-    with _slots:
+    result = folder / "result.json"  # a file, not a pipe: its size is limited in the reader and checked here
+    with _slots, result.open("wb") as output:
         process = subprocess.Popen(command, cwd=BACKEND, env={**env, "OMP_THREAD_LIMIT": "1"}, stdin=subprocess.DEVNULL,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+                                   stdout=output, stderr=subprocess.DEVNULL, start_new_session=True)
         try:
-            output, _ = process.communicate(timeout=settings.READ_TIMEOUT)
+            process.communicate(timeout=settings.READ_TIMEOUT)
         except subprocess.TimeoutExpired:
             if hasattr(os, "killpg"):
                 os.killpg(process.pid, signal.SIGKILL)  # Tesseract as well
             process.kill()
             process.communicate()
             raise
-    if process.returncode != 0:
+    if process.returncode != 0 or result.stat().st_size > MAX_RESULT:
         return None
     try:
-        return TypeAdapter(list[_Result]).validate_json(output)
+        answer = _Answer.model_validate_json(result.read_bytes())
+        if not answer.offline:
+            log.warning("The reader could not give up network access on this system. Block it from outside, for example with a container.")
+        return answer.files
     except ValidationError:
         return None
 
@@ -159,7 +174,10 @@ def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
         for i, (path, result) in enumerate(zip(paths, results)):
             if result.error:
                 raise DocumentUnreadable(path.name, result.error if result.error in REASONS else "crashed")
-            images = [(folder / "out" / f"{i}-{p}.jpg").read_bytes() for p in range(1, len(result.pages) + 1)]
+            files = [folder / "out" / f"{i}-{p}.jpg" for p in range(1, len(result.pages) + 1)]
+            if any(f.is_symlink() or f.stat().st_size > MAX_IMAGE for f in files):
+                raise DocumentUnreadable(path.name, "crashed")
+            images = [f.read_bytes() for f in files]
             if not all(image.startswith(b"\xff\xd8\xff") for image in images):
                 raise DocumentUnreadable(path.name, "crashed")
             opened.append((result.pages, images))

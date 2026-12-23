@@ -25,11 +25,13 @@ jobs:
       - name: Install OCR and a font with all European letters
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q fonts-dejavu-core tesseract-ocr tesseract-ocr-deu tesseract-ocr-ces tesseract-ocr-hrv tesseract-ocr-pol tesseract-ocr-fra tesseract-ocr-spa tesseract-ocr-tur
+          sudo apt-get install -y -q fonts-dejavu-core tesseract-ocr tesseract-ocr-deu
       - run: pip install --require-hashes -r requirements.txt -r requirements-dev.txt
       # CVE-2026-137940 is in ImageMath with TIFF images. This app uses neither (see SECURITY.md). Remove once Pillow has a fix.
       - run: pipx run pip-audit -r requirements.txt --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+      - run: python -m scripts.get_ocr_model
       - run: pytest -q
+      - run: python -m scripts.fuzz_uploads 40
 
   frontend:
     runs-on: ubuntu-latest
@@ -53,3 +55,35 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:demo
+
+  # The whole pilot setup behind NGINX, over the post-quantum key exchange only.
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch yet.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update -q && sudo apt-get install -y -q tesseract-ocr tesseract-ocr-deu
+      - name: NGINX, OpenSSL and curl with post-quantum support (Ubuntu's are too old)
+        run: |
+          curl -sSfL -o micromamba.tar.bz2 https://conda.anaconda.org/conda-forge/linux-64/micromamba-2.10.0-1.tar.bz2
+          echo "ac4e93e4e20c41525042e7c789efc6a3a615a954dfed52afebe83ddafe4199ad  micromamba.tar.bz2" | sha256sum -c
+          tar xjf micromamba.tar.bz2 bin/micromamba
+          ./bin/micromamba create -y -q -p "$RUNNER_TEMP/tls" -c conda-forge --override-channels nginx=1.31 openssl=3.5 curl
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - working-directory: backend
+        run: |
+          pip install --require-hashes -r requirements.txt
+          python -m scripts.get_ocr_model
+          python -m scripts.check_gateway --nginx "$RUNNER_TEMP/tls/bin/nginx" --openssl "$RUNNER_TEMP/tls/bin/openssl" --curl "$RUNNER_TEMP/tls/bin/curl"

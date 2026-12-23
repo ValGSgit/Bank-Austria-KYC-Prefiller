@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import date, datetime
 
@@ -48,6 +49,12 @@ def _evidence_notes(spec: dict, best: Candidate, others: list[Candidate], zones:
     elif zone_value and not in_zone:
         notes.append(f"The passport's machine-readable zone says {zone_value[0]}. Compare it with the document.")
     confirmed = in_zone or any(o.line.document != best.line.document and _same(fid, o.value, best.value) for o in others)
+    if fid == "full_name" and not from_zone:
+        spellings = {o.value for o in others if o.line.doc_type != best.line.doc_type and _same(fid, o.value, best.value)}
+        if different := sorted(spellings - {best.value}):
+            notes.append(f"Another document spells it {' or '.join(different)}.")
+        elif "SS" in best.printed and best.printed.isupper() and all(o.printed.isupper() for o in others if _same(fid, o.value, best.value)):
+            notes.append("Printed in capitals, where SS can stand for ß. Check the spelling.")
     if best.line.scanned and spec.get("critical") and not confirmed:
         notes.append("Read from a scan and not confirmed by a second source. Compare it with the image.")
     if fid == "full_name" and not from_zone:
@@ -60,6 +67,10 @@ def _evidence_notes(spec: dict, best: Candidate, others: list[Candidate], zones:
         notes.append("Austrian passport numbers start with a letter. Correct this value.")
     if not best.line.visible:
         notes.append("The text stored in this file differs from what the page shows. Compare it with the image.")
+    if fid == "address" and not re.search(r"\d.*\b\d{4,5}\b", best.value):
+        notes.append("The address looks incomplete. Compare it with the document.")
+    if best.note:
+        notes.append(best.note)
     if best.method == "llm":
         notes.append("Suggested by the language model. Compare it with the document.")
     return notes, confirmed

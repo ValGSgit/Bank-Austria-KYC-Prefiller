@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { fullReading, pageImage } from './data.js'
 
 const EXAMPLES = [
+  { label: 'Phone photo', sample: 'photo', field: 'address' },
   { label: 'Passport number', sample: 'scan', field: 'id_number' },
   { label: 'Two addresses', sample: 'scan', field: 'address' },
   { label: 'Number does not match', sample: 'problem', field: 'id_number' },
@@ -26,6 +27,7 @@ const view = computed(() => {
 })
 const ok = computed(() => field.value.status === 'auto')
 const DOC = { passport: 'passport', meldezettel: 'Meldezettel', payslip: 'payslip' }
+const isPhoto = computed(() => chosen.value.sample === 'photo')
 </script>
 
 <template>
@@ -48,6 +50,7 @@ const DOC = { passport: 'passport', meldezettel: 'Meldezettel', payslip: 'paysli
             <img :src="image" :alt="`Sample ${DOC[field.source.doc_type]}`" @load="shape = $event.target.naturalHeight / $event.target.naturalWidth" />
             <span class="mark" :style="view.mark"></span>
           </div></div>
+          <p v-if="isPhoto">The photo was taken at an angle and had a shadow. The service found the page, laid it flat and evened the light.</p>
           <p class="fine">Made-up {{ DOC[field.source.doc_type] }}, page {{ field.source.page }}, line {{ field.source.line }}</p>
         </li>
         <li>
@@ -57,7 +60,8 @@ const DOC = { passport: 'passport', meldezettel: 'Meldezettel', payslip: 'paysli
         </li>
         <li>
           <h3>Check it against the other evidence</h3>
-          <p v-if="ok">The same number is in the two code lines at the bottom of the passport, and their check digits fit.</p>
+          <p v-if="ok && chosen.field !== 'id_number'">Two reading engines agree, and nothing speaks against it.</p>
+          <p v-else-if="ok">The same number is in the two code lines at the bottom of the passport, and their check digits fit.</p>
           <p v-else>{{ field.note }}</p>
         </li>
         <li>
@@ -75,9 +79,10 @@ const DOC = { passport: 'passport', meldezettel: 'Meldezettel', payslip: 'paysli
       <h2>The rules behind it</h2>
       <ul class="rules">
         <li><strong>Every value shows its origin.</strong> A document line, or “entered by staff”.</li>
+        <li><strong>Two engines read every scanned line.</strong> Where they differ, a person looks.</li>
         <li><strong>Doubt goes to a person.</strong> Open fields block approval in the service itself, not only on the screen.</li>
         <li><strong>Every action is logged.</strong> Who changed, confirmed, approved or exported, and when.</li>
-        <li><strong>Everything can run on the bank's own machines.</strong> Text recognition is Tesseract, free and offline. A language model is optional and may only point at words in a document.</li>
+        <li><strong>Everything can run on the bank's own machines.</strong> Text recognition is free and offline. A language model is optional, switched off, and may only point at words in a document.</li>
         <li><strong>Uploads are opened in a separate process</strong> that has no keys and no customer data, then deleted.</li>
       </ul>
     </section>

@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 
 from app import settings
 from app.export_docx import fill_template, placeholders
-from app.main import QUESTIONNAIRE, SPECS, app
+from app.main import QUESTIONNAIRE, app
+from app.pipeline import load_questionnaire
 
 client = TestClient(app, headers={"X-KYC": "1"})
 
@@ -110,7 +111,7 @@ def test_unrecognised_document_gives_a_warning():
 
 
 def test_word_template_covers_the_questionnaire():
-    assert set(SPECS) <= placeholders(QUESTIONNAIRE)
+    assert {f["id"] for f in load_questionnaire()} <= placeholders(QUESTIONNAIRE)
 
 
 def test_word_export_is_filled_once():

@@ -6,7 +6,7 @@ const emit = defineEmits(['pick'])
 const SAMPLES = [
   { id: 'scan', title: 'Office scans', hint: 'Tilted, blurred and noisy' },
   { id: 'problem', title: 'Papers that do not fit', hint: 'Four problems to find' },
-  { id: 'pdf', title: 'Clean PDFs', hint: 'Same customer as the scans' },
+  { id: 'photo', title: 'Phone photos', hint: 'Real form layout, at an angle' },
   { id: 'locked', title: 'Locked PDF', hint: 'Must be refused' },
 ]
 </script>

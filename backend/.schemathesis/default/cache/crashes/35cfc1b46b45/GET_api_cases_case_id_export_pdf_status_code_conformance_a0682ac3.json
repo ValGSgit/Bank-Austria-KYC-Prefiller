@@ -1,0 +1,108 @@
+{
+  "operation": "GET /api/cases/{case_id}/export.pdf",
+  "method": "GET",
+  "path_template": "/api/cases/{case_id}/export.pdf",
+  "fingerprint": "a0682ac3",
+  "case_id": "Q1vqq1",
+  "code_sample": "curl -X GET -H 'X-KYC: 1' http://127.0.0.1:8011/api/cases/KYC-0142/export.pdf",
+  "sequence": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8011/api/cases/KYC-0142/export.pdf",
+      "url_template": "http://127.0.0.1:8011/api/cases/{case_id}/export.pdf",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.5",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "X-KYC": "1",
+        "X-Schemathesis-TestCaseId": "Q1vqq1"
+      },
+      "response": {
+        "status_code": 409,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 11:27:00 GMT",
+          "server": "uvicorn",
+          "content-length": "46",
+          "content-type": "application/json",
+          "vary": "Origin",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "referrer-policy": "no-referrer",
+          "permissions-policy": "camera=(), microphone=(), geolocation=()",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+        },
+        "body": "{\"detail\":\"Approve the case before exporting\"}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "status_code_conformance",
+          "status": "failure",
+          "message": "Undocumented status code\n\nReceived: 409\nDocumented: 200, 422"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.00017179799942823593,
+          "mode": "positive"
+        },
+        "components": {
+          "PATH": "positive"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Default positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "scenario": "default_positive_test"
+          }
+        },
+        "pool_draws": [
+          {
+            "location": "path",
+            "parameter_name": "case_id",
+            "resource_name": "Case",
+            "resource_field": "id",
+            "source_operation": "GET /api/cases/{case_id}",
+            "source_status": 200,
+            "source_identity": null,
+            "source_input": false,
+            "source_query": null
+          }
+        ],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {
+          "PATH": {
+            "case_id": "KYC-0142"
+          }
+        }
+      },
+      "path": "/api/cases/{case_id}/export.pdf",
+      "path_parameters": {
+        "case_id": "KYC-0142"
+      },
+      "query": {},
+      "case_headers": {
+        "X-KYC": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "GET /api/cases/{case_id}/export.pdf",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

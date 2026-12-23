@@ -8,7 +8,10 @@ one is ever presented as fine. So every value ends up in one of these groups:
 - wrong or empty, and a person is told
 - WRONG AND NOT FLAGGED: must be as close to zero as possible
 
-Run from backend/: python -m scripts.measure_scans [customers]
+Simple layouts print "label: value" on one line. Real layouts are arranged like the
+official forms, payslips and letters (scripts/realistic.py), and also photographed.
+
+Run from backend/: python -m scripts.measure_scans [customers] [first words of a set]
 """
 
 import random
@@ -26,6 +29,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from app.pipeline import run_pipeline
 from app.pipeline.mrz import name_key
 from scripts.make_samples import form_pdf, scan, zone
+from scripts.realistic import customer as realistic_customer, photo
 
 FONT = "DejaVuSans"  # has every European letter; the built-in PDF fonts do not
 pdfmetrics.registerFont(TTFont(FONT, "DejaVuSans.ttf"))
@@ -35,7 +39,12 @@ LAST = ["Größwang", "Müller-Lüdenscheidt", "Yılmaz", "Süßmayr", "Novák",
 STREETS = ["Weißgerberlände 38/2/17", "Praterstraße 21/4", "Landstraßer Hauptstraße 71/1", "Am Hof 6a", "Mariahilfer Straße 112/3/9"]
 EMPLOYERS = ["Süßmayr & Söhne GmbH", "Example Tech GmbH", "Bäckerei Öllinger KG", "Muster AG", "Größwang Bau GmbH"]
 JOBS = ["Buchhalterin", "Tischler", "Krankenpfleger", "Verkäuferin", "Projektleiter"]
-LEVELS = {"good (300 dpi)": (300, 0.4, 75), "typical (200 dpi)": (200, 1.4, 45), "poor (150 dpi)": (150, 2.5, 30)}
+GOOD, TYPICAL, POOR = (300, 0.4, 75), (200, 1.4, 45), (150, 2.5, 30)  # dpi, tilt, JPEG quality
+SETS = {
+    "simple layout, good scan": ("simple", GOOD), "simple layout, typical scan": ("simple", TYPICAL), "simple layout, poor scan": ("simple", POOR),
+    "real layout, PDF": ("real", None), "real layout, typical scan": ("real", TYPICAL), "real layout, poor scan": ("real", POOR),
+    "real layout, phone photo": ("real", 1.0), "real layout, bad phone photo": ("real", 1.7),
+}
 
 
 def spelled(name: str) -> str:
@@ -66,23 +75,29 @@ def customer(r: random.Random) -> tuple[dict, dict[str, bytes]]:
     return truth, docs
 
 
-def measure(level: str, count: int) -> tuple[Counter, list[str], Counter, float]:
-    dpi, tilt, quality = LEVELS[level]
-    r, groups, silent, fields_wrong = random.Random(level), Counter(), [], Counter()
+def as_file(pdf: bytes, seed: int, kind: tuple | float | None) -> tuple[bytes, str]:
+    if kind is None:
+        return pdf, ".pdf"
+    return (photo(pdf, seed, kind) if isinstance(kind, float) else scan(pdf, seed, *kind)), ".jpg"
+
+
+def measure(name: str, count: int) -> tuple[Counter, list[str], Counter, float]:
+    layout, kind = SETS[name]
+    r, groups, silent, fields_wrong = random.Random(name), Counter(), [], Counter()
 
     def one(job):
         truth, images = job
         with tempfile.TemporaryDirectory() as tmp:
             paths = []
-            for name, image in images.items():
-                paths.append(Path(tmp) / f"{name}.jpg")
-                paths[-1].write_bytes(image)
+            for file, (data, ending) in images.items():
+                paths.append(Path(tmp) / f"{file}{ending}")
+                paths[-1].write_bytes(data)
             return truth, {f.id: f for f in run_pipeline(paths, today=date(2026, 12, 22)).fields}
 
     jobs = []
     for n in range(count):  # PDFium is not thread-safe, so the scans are made up front
-        truth, docs = customer(r)
-        jobs.append((truth, {k: scan(pdf, n * 10 + i, dpi, tilt, quality) for i, (k, pdf) in enumerate(docs.items())}))
+        truth, docs = (customer if layout == "simple" else realistic_customer)(r)
+        jobs.append((truth, {k: as_file(pdf, n * 10 + i, kind) for i, (k, pdf) in enumerate(docs.items())}))
     started = time.time()
     with ThreadPoolExecutor(2) as pool:
         for truth, fields in pool.map(one, jobs):
@@ -99,7 +114,7 @@ def measure(level: str, count: int) -> tuple[Counter, list[str], Counter, float]
 
 if __name__ == "__main__":
     customers = int(sys.argv[1]) if len(sys.argv) > 1 else 40
-    for name in LEVELS:
+    for name in (n for n in SETS if n.startswith(" ".join(sys.argv[2:]))):
         g, wrong, by_field, seconds = measure(name, customers)
         total = sum(g.values())
         print(f"\n{name}: {total} values from {customers} customers, {seconds:.1f} s per customer")
@@ -108,3 +123,4 @@ if __name__ == "__main__":
         print("  wrong by field:", dict(by_field.most_common()))
         for line in wrong[:15]:
             print("   ", line)
+        sys.stdout.flush()

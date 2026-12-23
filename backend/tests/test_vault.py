@@ -95,7 +95,7 @@ def test_pilot_refuses_to_start_half_configured(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "MODE", "pilot")
     with pytest.raises(ValueError, match="KYC_MASTER_KEY, KYC_DEPLOYMENT, KYC_DATABASE"):
         open_store()
-    monkeypatch.setattr(settings, "MASTER_KEY", "dG9vIHNob3J0")
+    monkeypatch.setattr(settings, "MASTER_KEY", "dG9vIHNob3J0")  # gitleaks:allow (not a key: "too short")
     monkeypatch.setattr(settings, "DEPLOYMENT", "bank")
     monkeypatch.setattr(settings, "DATABASE", str(tmp_path / "kyc.db"))
     with pytest.raises(ValueError, match="32 random bytes"):

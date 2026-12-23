@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import Callable, Protocol
 
+from .layout import values_by_position
+from .prose import values_in_sentences
 from .read import Line
 
 DATE = r"(\d{2}\.\d{2}\.\d{4})"
@@ -31,6 +33,8 @@ class Candidate:
     line: Line
     method: str = "rule"
     printed: str = ""  # the value as it stands on the line, before any change
+    note: str = ""     # a doubt that comes from the way it was found
+    others: tuple[str, ...] | None = None  # for a name put together from two lines: its further readings
 
 
 def _title(raw: str) -> str:
@@ -49,7 +53,7 @@ def name_last_first(raw: str) -> str:
 def nationality(raw: str) -> str:
     """'ÖSTERREICH / AUSTRIA' -> 'Austria' (English part when bilingual)."""
     part = raw.split("/")[-1].strip()
-    return _title(part)
+    return "Austria" if part.casefold() == "österreich" else _title(part)
 
 
 def job_title(raw: str) -> tuple[str, float]:
@@ -102,8 +106,81 @@ RULES: dict[str, list[Rule]] = {
 }
 
 
+MONTHS = {m: n for n, names in enumerate(("jan jän", "feb", "mar mär mrz", "apr", "may mai", "jun", "jul", "aug", "sep", "oct okt", "nov", "dec dez"), 1)
+          for m in names.split()}
+
+
+def printed_date(raw: str) -> str | None:
+    """'05.06.2003', '05 06 2003' or '05 JUN 2003' -> '05.06.2003'."""
+    m = re.fullmatch(r"(\d{2})[. ]\s?(\d{2}|[^\W\d_]{3,9})[. /]\s?(?:[^\W\d_]{3}\s)?(\d{4})", raw.strip())
+    if not m:
+        return None
+    month = int(m[2]) if m[2].isdigit() else MONTHS.get(m[2][:3].casefold())
+    return f"{m[1]}.{month:02}.{m[3]}" if month else None
+
+
+def _boxes(lines: list[Line]) -> list[Candidate]:
+    """Values found by the position of their label, turned into candidates."""
+    out, address, moving_out = [], {}, False
+    abmeldung = [i for i, l in enumerate(lines) if l.text.casefold().startswith("abmeldung")]
+    for name, text, line, at in values_by_position(lines):
+        sure = min(0.95 if line.doc_type == "passport" else 0.9, line.confidence if line.confidence is not None else 1)
+        value: str | None = text
+        if name == "_surname":
+            value = name_last_first(text.split(",")[0])  # an academic degree may follow the comma
+        elif name in ("_given", "full_name"):
+            value = name_last_first(text)
+        elif name in ("dob", "id_expiry"):
+            value = printed_date(text)
+        elif name == "nationality":
+            value = nationality(text)
+        elif name == "id_number":
+            value = text.replace(" ", "") if re.fullmatch(r"[A-Z0-9 ]{7,12}", text) else None
+        elif name == "occupation":
+            if re.search(r"[.;]\s", text):
+                continue  # a sentence, see prose.py
+            value, conf = job_title(text)
+            sure = min(sure, conf)
+        elif name in ("_street", "_house", "_stair", "_door", "_postal", "_city"):
+            moving_out = any(i < at for i in abmeldung)  # the address the customer leaves
+            if not moving_out and name not in address:
+                address[name] = (text, line, sure)
+            continue
+        if value:
+            out.append(Candidate(name, value, sure, line, printed=text))
+    if {"_street", "_house", "_postal", "_city"} <= set(address):
+        part = {k: v[0] for k, v in address.items()}
+        number = "/".join(part[k] for k in ("_house", "_stair", "_door") if part.get(k))
+        line = address["_street"][1]
+        value = f"{part['_street']} {number}, {part['_postal']} {part['_city'].split(',')[0].strip()}"
+        # A box that OCR overlooked would leave no trace, so on a scan a person compares.
+        note = "Put together from several boxes. Check that no number is missing." if line.scanned else ""
+        out.append(Candidate("address", value, min(v[2] for v in address.values()), line, note=note))
+    return out
+
+
+def _sentences(lines: list[Line]) -> list[Candidate]:
+    out = []
+    for field, text, line, note in values_in_sentences([l for l in lines if l.doc_type == "payslip"]):
+        value, conf = job_title(text) if field == "occupation" else (name_last_first(text), 0.9) if field == "full_name" else (text, 0.9)
+        out.append(Candidate(field, value, min(conf, line.confidence if line.confidence is not None else 1), line, printed=text, note=note))
+    return out
+
+
 def extract_rules(lines: list[Line]) -> list[Candidate]:
-    """Match every rule against every line.
+    """Three kinds of rules, the most certain first: labels with a colon, boxes, sentences.
+
+    A later kind only fills what an earlier one did not find in this document.
+    """
+    out = _join_names(_labelled(lines))
+    for more in (_boxes, _sentences):
+        have = {c.field for c in out}
+        out += [c for c in _join_names(more(lines)) if c.field not in have]
+    return out
+
+
+def _labelled(lines: list[Line]) -> list[Candidate]:
+    """Match every "label: value" rule against every line.
 
     Some forms print the label on one line and the value below it. A line that
     ends with a colon is therefore read together with the next one, unless that
@@ -124,12 +201,18 @@ def extract_rules(lines: list[Line]) -> list[Candidate]:
             if line.confidence is not None:
                 conf = min(conf, line.confidence)  # a scan is only as sure as its OCR
             out.append(Candidate(field, value, conf, line, printed=m.group(1).strip()))
-    return _join_names(out)
+    return out
 
 
 def other_readings(name: Candidate) -> list[str]:
     """The name as the further OCR readings have it, taken through the same rules."""
-    again = [extract_rules([replace(name.line, text=text, others=())]) for text in name.line.others]
+    if name.others is not None:
+        return list(name.others)
+    if name.printed and not any(c.field == name.field for c in _labelled([name.line])):
+        # The line holds the bare value, or it stands beside its label.
+        bare = " ".join(name.line.text.split()) == name.printed
+        return [name_last_first(text.split(",")[0] if name.field == "_surname" else text) for text in name.line.others] if bare else []
+    again = [_labelled([replace(name.line, text=text, others=())]) for text in name.line.others]
     return [next((c.value for c in found if c.field == name.field), "") for found in again]
 
 
@@ -141,7 +224,8 @@ def _join_names(candidates: list[Candidate]) -> list[Candidate]:
         first = next((c for c in candidates if c.field == "_given" and c.line.document == last.line.document), None)
         if first:
             sure = min(first.confidence, last.confidence)
-            out.append(Candidate("full_name", f"{first.value} {last.value}", sure, last.line))
+            readings = tuple(f"{a} {b}" if a and b else "" for a, b in zip(other_readings(first), other_readings(last)))
+            out.append(Candidate("full_name", f"{first.value} {last.value}", sure, last.line, others=readings, printed=last.printed))
     return out
 
 

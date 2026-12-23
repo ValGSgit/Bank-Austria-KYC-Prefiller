@@ -30,13 +30,14 @@ Each record names its method and key (`KYC`, method number, key id), and this he
 - **Connections** depend on the gateway. Recorded HTTPS traffic could be decrypted years later if it used only classical key exchange. `deploy/nginx.conf` allows only the hybrid X25519MLKEM768 (RFC 10024), and `python -m scripts.check_tls <host>` tests any server for it.
 - **Outside this project:** certificates and the bank's single sign-on still use classical signatures. They are not at risk from recording today's traffic and are the bank's to migrate.
 
-No certification is claimed. The configuration was checked with NGINX, but its post-quantum setting could only be tested up to the point where an NGINX without OpenSSL 3.5 correctly refuses to start.
+No certification is claimed. On 23 Dec 2026 a complete case went through NGINX 1.31.11 with OpenSSL 3.5.10 over this exchange, with command-line tools and with Chrome 158. Clients without it and TLS 1.2 were refused. Repeat it with `python -m scripts.check_gateway`.
 
 ## Opening documents
 
-PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader.py`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input. The process runs under the same account, so for production it should also get its own container without network access.
+PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader.py`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input and limited in size. Before opening a file it gives up network access for good (Linux; where the system does not allow that, the application logs a warning). It still runs under the same account, so production should give it its own container.
 
 - **Hidden text.** A PDF can store other text than it shows. Every page is also read from its picture; a value the picture does not show is flagged.
+- **Damaged files.** `python -m scripts.fuzz_uploads` feeds damaged and hostile files to the reader; each must be read or refused with a clear reason.
 - **Images.** Only PNG and JPEG decoders are enabled; very large images are refused before they are unpacked.
 
 ## Sign-in (pilot mode)
@@ -99,13 +100,13 @@ Implemented in `backend/app/inputs.py`; formats are set per field in `backend/ap
 - Fonts are bundled. The page makes no request to any other server, so no visitor data reaches a font provider.
 - API responses carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and `Content-Security-Policy: default-src 'none'`.
 - The frontend page sets its own Content-Security-Policy (scripts from the same origin only, no plugins, no foreign form targets).
-- CORS allows only the configured origins and only `GET`, `POST` and `PATCH`.
+- CORS allows only the configured origins and only `GET`, `POST`, `PATCH` and `DELETE`.
 
 ## Not done yet (required before real data)
 
 - The bank's single sign-on and roles.
 - Malware scanning with the bank's scanner.
-- The reader in its own container without network access.
+- The reader in its own container.
 - Retention and deletion rules, and backups.
-- Rate limiting at the gateway. HTTPS as in `deploy/nginx.conf`, confirmed with `scripts.check_tls`.
-- A penetration test and the bank's own security review.
+- HTTPS and rate limits as in `deploy/nginx.conf`, confirmed on the bank's own server with `scripts.check_tls`.
+- A penetration test and the bank's own security review. [docs/security-review.md](docs/security-review.md) is prepared for it.

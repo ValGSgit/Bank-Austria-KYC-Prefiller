@@ -25,13 +25,13 @@ def main(junit: str, measured: str, frontend: str) -> None:
         groups.setdefault(case.get("classname").split(".test_")[-1], []).append({"name": name[0].upper() + name[1:], "passed": passed})
 
     levels = []
-    for block in re.split(r"\n(?=\S+ \(\d+ dpi\))", Path(measured).read_text()):
-        head = re.match(r"\s*(\w+) \((\d+) dpi\): (\d+) values from (\d+) customers, ([\d.]+) s", block)
+    for block in re.split(r"\n(?=(?:simple|real) layout)", Path(measured).read_text()):
+        head = re.match(r"\s*(simple|real) layout, (.+?): (\d+) values from (\d+) customers, ([\d.]+) s", block)
         if head:
             count = lambda label: int(re.search(rf"  {label}\s+(\d+)", block)[1])
             names = re.search(r"'full_name': (\d+)", block)
             levels.append({
-                "quality": head[1], "dpi": int(head[2]), "values": int(head[3]), "customers": int(head[4]), "seconds": float(head[5]),
+                "layout": head[1], "file": head[2], "values": int(head[3]), "customers": int(head[4]), "seconds": float(head[5]),
                 "auto": count("right, automatic"), "check": count("right, to check"), "flagged": count("wrong, flagged"),
                 "silent": count("WRONG, NOT FLAGGED"), "wrong_names": int(names[1]) if names else 0,
             })

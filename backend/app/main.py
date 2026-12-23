@@ -21,7 +21,8 @@ from pydantic import BaseModel, Field
 
 from . import auth, settings
 from .crypto import Tampered
-from .export_docx import case_values, fill_template
+from .export_docx import TEMPLATES, case_values, fill_template
+from .export_pdf import fill_pdf, not_showable
 from .inputs import InvalidValue, spreadsheet_safe, validate_field
 from .limits import BodyLimit
 from .models import AuditEntry, Case, FieldRecord, Status
@@ -34,8 +35,7 @@ from .uploads import UploadRejected, validate_uploads
 
 log = logging.getLogger(__name__)
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
-QUESTIONNAIRE = "private_customer_v1"
-SPECS = {f["id"]: f for f in load_questionnaire(QUESTIONNAIRE)}
+QUESTIONNAIRE = settings.QUESTIONNAIRES[settings.CUSTOMER_TYPES[0]]
 DEMO = settings.MODE == "demo"
 
 CaseId = Annotated[str, PathParam(pattern=r"^KYC-\d{4,}$", max_length=20, description="Case id, e.g. KYC-0142")]
@@ -117,9 +117,10 @@ def sign_out(request: Request, response: Response) -> dict:
 # --- cases ---------------------------------------------------------------------
 
 def _new_case(customer_type: str, paths: list[Path], user: str) -> Case:
-    result = run_pipeline(paths, llm=llm)
+    questionnaire = settings.QUESTIONNAIRES[customer_type]
+    result = run_pipeline(paths, load_questionnaire(questionnaire), llm=llm)
     docs, fields = result.documents, result.fields
-    case = Case(customer_type=customer_type, documents=docs, fields=fields, warnings=document_warnings(docs))
+    case = Case(customer_type=customer_type, questionnaire=questionnaire, documents=docs, fields=fields, warnings=document_warnings(docs))
     filled = sum(1 for f in fields if f.value)
     flagged = sum(1 for f in fields if f.status == Status.FLAGGED)
     if user:
@@ -158,6 +159,7 @@ def limits(user: User) -> dict:
         "max_pdf_pages": settings.MAX_PDF_PAGES,
         "accepted": [".pdf", ".jpg", ".jpeg", ".png", ".txt"],
         "customer_types": list(settings.CUSTOMER_TYPES),
+        "forms": [kind for kind in ("docx", "pdf") if (TEMPLATES / f"{QUESTIONNAIRE}.{kind}").exists()],
     }
 
 
@@ -243,7 +245,7 @@ def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate, user: Us
         field = next((f for f in case.fields if f.id == field_id), None)
         if field is None:
             raise HTTPException(404, "Field not found")
-        spec = SPECS[field_id]
+        spec = next(f for f in load_questionnaire(case.questionnaire) if f["id"] == field_id)
 
         if body.value is not None:
             value = _valid_or_422(spec, body.value)
@@ -319,9 +321,27 @@ def export_csv(case_id: CaseId, user: User) -> Response:
 @app.get("/api/cases/{case_id}/export.docx")
 def export_docx(case_id: CaseId, user: User) -> Response:
     """Questionnaire as an editable Word document, filled from the template."""
+    if not (TEMPLATES / f"{_found(store.get(case_id)).questionnaire}.docx").exists():
+        raise HTTPException(404, "There is no Word form for this questionnaire")
     case = _export(case_id, user, "Word")
     return Response(
-        content=fill_template(QUESTIONNAIRE, case_values(case)),
+        content=fill_template(case.questionnaire, case_values(case)),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{case.id}.docx"'},
+    )
+
+
+@app.get("/api/cases/{case_id}/export.pdf")
+def export_pdf(case_id: CaseId, user: User) -> Response:
+    """Questionnaire as a PDF form whose fields stay editable."""
+    case = _found(store.get(case_id))
+    if not (TEMPLATES / f"{case.questionnaire}.pdf").exists():
+        raise HTTPException(404, "There is no PDF form for this questionnaire")
+    if letters := not_showable({f.id: f.value for f in case.fields}):
+        raise HTTPException(409, f"The PDF form cannot show {' '.join(letters)} reliably. Download the Word form instead.")
+    case = _export(case_id, user, "PDF")
+    return Response(
+        content=fill_pdf(case.questionnaire, case_values(case)),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{case.id}.pdf"'},
     )

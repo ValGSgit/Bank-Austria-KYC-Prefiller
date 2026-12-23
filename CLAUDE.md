@@ -24,25 +24,28 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - **Permissive licences only** (no GPL or AGPL): the bank must be able to use this. Add packages to `requirements.in` and rerun pip-compile.
 - **Validate at the API.** Uploads go through `uploads.py`, typed values through `inputs.py`; `frontend/src/validation.js` only mirrors them. Add format cases to `shared/validation_cases.json`; both test suites run it.
 - **No raw HTML rendering** (`v-html`, `innerHTML`). Use the tokens in `frontend/src/style.css` for spacing, type and colour.
+- **Values read from sentences, or put together from several boxes of a scan, always carry a `note`,** so a person checks them.
+- **A language model must beat the rules** in `python -m scripts.compare_models` before it is switched on.
 - **The demo page must answer like the service.** `frontend/demo/server.js` repeats the review rules. After changing them in `main.py`, `inputs.py` or the reading, run `python -m scripts.record_demo` and `npm test`.
 - See SECURITY.md for the full rule set and what is still missing before real data.
 
 ## Commands
 
 - Backend tests: `cd backend && pytest`
+- Once: `cd backend && python -m scripts.get_ocr_model` (model of the second OCR engine)
 - API: `cd backend && uvicorn app.main:app --reload`
 - Frontend: `cd frontend && npm install && npm run dev`, test with `npm test`, build with `npm run build`
 - Demo page without a server: `npm run build:demo` writes one file, `frontend/dist-demo/index.html`
 
 ## Stack
 
-Python 3.13, FastAPI, Pydantic 2, pypdfium2, Tesseract, pytest. Vue 3 (Composition API, JavaScript), Vite, vue-router. Encrypted SQLite store; demo mode keeps it in memory.
+Python 3.13, FastAPI, Pydantic 2, pypdfium2, Tesseract and PP-OCRv6 (ONNX Runtime), pypdf, pytest. Vue 3 (Composition API, JavaScript), Vite, vue-router. Encrypted SQLite store; demo mode keeps it in memory.
 
 ## Open questions that change the code
 
 - Which documents and questionnaire version does the bank use? (Replace `private_customer_v1.json` and the samples.)
 - May Tesseract run on the bank's servers? Is there hardware for a local language model, and is one allowed at all?
 - Which single sign-on should replace `auth.py`?
-- Must the output be a Word file, a PDF form or a form in the workflow tool? (Word export exists; swap in the bank's file with placeholders.)
+- Must the output be a Word file, a PDF form or a form in the workflow tool? (Word and PDF export exist; `scripts/import_form.py` prepares the bank's file.)
 - May a case with an expired ID be approved once staff confirm the date? Today it may.
 - Is a Power Automate or Power Apps front end required instead of the Vue screen?

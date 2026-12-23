@@ -1,0 +1,97 @@
+{
+  "operation": "POST /api/cases",
+  "method": "POST",
+  "path_template": "/api/cases",
+  "fingerprint": "566cc155",
+  "case_id": "nDDqCu",
+  "code_sample": "curl -X POST -H 'X-KYC: 1' -H 'Content-Type: multipart/form-data; boundary=972d2fef8194036feed972aad148fea5' -d $'--972d2fef8194036feed972aad148fea5\\r\\nContent-Disposition: form-data; name=\"files\"; filename=\"files.gif\"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\nGIF87a\\x01\\x00\\x01\\x00\ufffd\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00,\\x00\\x00\\x00\\x00\\x01\\x00\\x01\\x00\\x00\\x08\\x04\\x00\\x01\\x04\\x04\\x00;\\r\\n--972d2fef8194036feed972aad148fea5--\\r\\n' http://127.0.0.1:8011/api/cases",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8011/api/cases",
+      "url_template": "http://127.0.0.1:8011/api/cases",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.5",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "X-KYC": "1",
+        "X-Schemathesis-TestCaseId": "nDDqCu",
+        "Content-Length": "229",
+        "Content-Type": "multipart/form-data; boundary=d60c740f1e510c226cef0846401e44f7"
+      },
+      "response": {
+        "status_code": 415,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 11:27:08 GMT",
+          "server": "uvicorn",
+          "content-length": "110",
+          "content-type": "application/json",
+          "vary": "Origin",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "referrer-policy": "no-referrer",
+          "permissions-policy": "camera=(), microphone=(), geolocation=()",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+        },
+        "body": "{\"detail\":{\"message\":\"files.gif: is not a supported document type. Use PDF, JPEG or PNG.\",\"file\":\"files.gif\"}}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "status_code_conformance",
+          "status": "failure",
+          "message": "Undocumented status code\n\nReceived: 415\nDocumented: 201, 422"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.0013877979999961099,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "fuzzing",
+          "data": {
+            "type": "FuzzingPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/cases",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "X-KYC": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "files": [
+            ""
+          ]
+        }
+      },
+      "media_type": "multipart/form-data",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/cases",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

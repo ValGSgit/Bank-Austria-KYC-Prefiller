@@ -1,0 +1,98 @@
+{
+  "operation": "POST /api/cases",
+  "method": "POST",
+  "path_template": "/api/cases",
+  "fingerprint": "67c605d3",
+  "case_id": "8SQZun",
+  "code_sample": "curl -X POST -H 'X-KYC: 1' -H 'Content-Type: multipart/form-data; boundary=a6566b66131ff785b2a21c3b72acce1f' -d $'--a6566b66131ff785b2a21c3b72acce1f\\r\\nContent-Disposition: form-data; name=\"files\"; filename=\"files.png\"\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n\ufffdPNG\\r\\n\\x1a\\n\\x00\\x00\\x00\\rIHDR\\x00\\x00\\x00\\x01\\x00\\x00\\x00\\x01\\x08\\x00\\x00\\x00\\x00:~\ufffdU\\x00\\x00\\x00\\nIDATx\ufffdc`\\x00\\x00\\x00\\x02\\x00\\x01H\ufffd\ufffdq\\x00\\x00\\x00\\x00IEND\ufffdB`\ufffd\\r\\n--a6566b66131ff785b2a21c3b72acce1f\\r\\nContent-Disposition: form-data; name=\"customer_type\"\\r\\n\\r\\nNew private customer\\r\\n--a6566b66131ff785b2a21c3b72acce1f--\\r\\n' http://127.0.0.1:8011/api/cases",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8011/api/cases",
+      "url_template": "http://127.0.0.1:8011/api/cases",
+      "headers": {
+        "User-Agent": "schemathesis/4.36.5",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "X-KYC": "1",
+        "X-Schemathesis-TestCaseId": "8SQZun",
+        "Content-Length": "367",
+        "Content-Type": "multipart/form-data; boundary=00947b316ec5d2b449b8d34d75eff777"
+      },
+      "response": {
+        "status_code": 422,
+        "headers": {
+          "date": "Wed, 23 Dec 2026 11:26:56 GMT",
+          "server": "uvicorn",
+          "content-length": "113",
+          "content-type": "application/json",
+          "vary": "Origin",
+          "x-content-type-options": "nosniff",
+          "x-frame-options": "DENY",
+          "referrer-policy": "no-referrer",
+          "permissions-policy": "camera=(), microphone=(), geolocation=()",
+          "cache-control": "no-store",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+        },
+        "body": "{\"detail\":{\"message\":\"files.png: is too small to read reliably. Scan it at 200 dpi or more.\",\"file\":\"files.png\"}}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "response_schema_conformance",
+          "status": "failure",
+          "message": "Response violates schema\n\n{\"file\":\"files.png\",\"message\":\"files.png: is too small to read reliably. Scan it at 200 dpi or more.\"} is not of type \"array\"\n\nValidated against the response schema for status code 422.\n\nSchema at /components/schemas/HTTPValidationError/properties/detail:\n\n    {\n        \"type\": \"array\",\n        \"items\": {\n            \"$ref\": \"#/components/schemas/ValidationError\"\n        },\n        \"title\": \"Detail\"\n    }\n\nValue:\n\n    {\n        \"message\": \"files.png: is too small to read reliably. Scan it at 200 dpi ...\n        \"file\": \"files.png\"\n    }"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.0024017440000534407,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Object with valid 'files' value: Valid array",
+            "location": null,
+            "parameter": "multipart/form-data",
+            "parameter_location": "BODY",
+            "scenario": "valid_object"
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/api/cases",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "X-KYC": "1"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "files": [
+            ""
+          ],
+          "customer_type": "New private customer"
+        }
+      },
+      "media_type": "multipart/form-data",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /api/cases",
+      "sent_by_check": false
+    }
+  ],
+  "aliases": []
+}

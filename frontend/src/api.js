@@ -74,6 +74,7 @@ export const api = {
   checkField: (id, field) => request(`/cases/${enc(id)}/fields/${enc(field)}`, json('PATCH', { checked: true })),
   approve: (id) => request(`/cases/${enc(id)}/approve`, { method: 'POST' }),
   exportWord: (id) => save(`/cases/${enc(id)}/export.docx`, `${id}.docx`),
+  exportPdf: (id) => save(`/cases/${enc(id)}/export.pdf`, `${id}.pdf`),
   exportCsv: (id) => save(`/cases/${enc(id)}/export.csv`, `${id}.csv`),
   exportJson: (id) => save(`/cases/${enc(id)}/export`, `${id}.json`),
 }

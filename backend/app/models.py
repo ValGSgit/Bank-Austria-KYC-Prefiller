@@ -85,6 +85,7 @@ class AuditEntry(BaseModel):
 class Case(BaseModel):
     id: str = ""  # given by the store
     customer_type: str
+    questionnaire: str = "private_customer_v1"  # stays with the case when another form is introduced
     status: str = "in_review"  # in_review, approved
     documents: list[DocumentView]
     fields: list[FieldRecord]
