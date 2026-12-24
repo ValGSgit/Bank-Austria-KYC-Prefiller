@@ -7,6 +7,8 @@ checked afterwards in uploads.py.
 
 from __future__ import annotations
 
+import contextlib
+
 from starlette.responses import JSONResponse
 
 from . import settings
@@ -51,9 +53,7 @@ class BodyLimit:
                 started = True
                 await send(message)
 
-        try:
+        with contextlib.suppress(_TooLarge):
             await self.app(scope, counted_receive, guarded_send)
-        except _TooLarge:
-            pass
         if exceeded and not started:
             await refusal(scope, receive, send)

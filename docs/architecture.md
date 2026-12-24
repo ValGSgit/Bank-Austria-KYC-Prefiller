@@ -17,14 +17,20 @@ Staff corrections are the measure of accuracy: each one becomes a golden test ca
 
 ## Reading documents
 
-`pipeline/read.py` starts `reader.py` as a separate process, which opens the files and returns rows of text with their position.
+`pipeline/read.py` starts `app/reader` as a separate process, which opens the files and returns rows of text with their position.
 
 - **PDFs.** A PDF stores a form's labels and values as separate pieces, often one column after the other. The printed rows are rebuilt from character positions (PDFium). Each page is also read from its picture, to notice hidden or different text.
-- **Scans and photos.** The page is straightened, turned upright if needed and read by Tesseract with the German model. Each row is as sure as its weakest word.
-- **Names** are read again with two groups of European languages, because the German model drops accents it does not know (ž, ç, ł). Different readings flag the name.
-- **Machine-readable zone.** `mrz.py` reads the two or three coded lines of passports and ID cards. Their check digits prove that the number and dates were read correctly.
+- **Photos.** The four sides of the page are found, the page is laid flat and the light evened. The page is only cut out if its text lies inside the four sides; otherwise it was a bright part of a document, such as a portrait. Ordinary scans pass unchanged.
+- **Scans and photos.** The page is straightened and turned upright if needed. PP-OCRv6 finds the lines and reads them, Tesseract reads each one again. Where the two differ, the line is uncertain and its values are flagged ([decision 0007](decisions/0007-two-ocr-engines.md)).
+- **Machine-readable zone.** `mrz.py` reads the two or three coded lines of passports and ID cards. Their check digits prove that the number and dates were read correctly. A proven value is then looked up in the printed text (`printed.py`), which also works when no label is recognised. A value that is only in the coded lines goes to a person.
 
-If a value is printed below its label, `extract.py` reads both lines together and points at the one with the value.
+## Finding values
+
+Three kinds of rules, the most certain first. Each fills only what the one before did not find in that document.
+
+1. **Label and value on one line** (`extract.py`): "Geburtsdatum: 14.03.1991".
+2. **Boxes** (`layout.py`): the value stands beside or below its label, as on the official Meldezettel and in passports. Labels that look similar but mean something else are listed too, such as the name before the first marriage. An address put together from several boxes of a scan always goes to a person.
+3. **Sentences** (`prose.py`): letters from employers. Everything read this way goes to a person.
 
 ## The field record
 
@@ -49,10 +55,16 @@ Statuses: `auto`, `flagged`, `missing`, `edited`, `checked`. Approval is refused
 - **Conflicts:** documents that disagree after normalisation flag the field and name both values.
 - **Confidence** below 0.85 flags the field.
 - **Scans:** name, date of birth, ID number and expiry date must be confirmed by the check digits or a second document. Otherwise a person compares them with the image.
+- **Names from other countries** always go to a person, because the reading engines do not know every accent.
 - **Expiry:** an ID valid-until date in the past flags the field, also when staff type it.
 - **Format:** a value read in the wrong format is flagged and has to be corrected.
+- **Spelling of names:** documents that spell a name differently, or print SS where ß may be meant, flag it.
 - **Same customer:** different names across documents ask staff to check that the documents belong together.
 - **Missing:** a field with no candidate is `missing`; fields with no document source (source of funds, PEP status) are always filled by staff.
+
+## Code
+
+`main.py` only puts the application together. `routes/` checks who asks and what was sent, `review.py` holds the rules of a review without anything about HTTP, `pipeline/` turns files into fields, and `reader/` is a program of its own.
 
 ## API
 
@@ -68,7 +80,7 @@ One SQLite file, every record encrypted (`crypto.py`, `store.py`). The interface
 
 ## Not in the MVP
 
-- The bank's own questionnaire form (the Word export is ready for it; today it fills a placeholder form)
+- The bank's own questionnaire form (`scripts/import_form.py` prepares one; today a placeholder form is filled)
 - Writing back into the workflow tool
 - Single sign-on, malware scanning, retention rules (see SECURITY.md)
 - Reporting on the audit log (links to the KYC reporting use case)

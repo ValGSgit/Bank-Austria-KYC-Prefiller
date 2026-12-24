@@ -1,16 +1,18 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api.js'
 import { checkFiles } from '../validation.js'
 
 const router = useRouter()
+const samples = inject('samples', null) // set by the demo page only
 const cases = ref([])
 const limits = ref(null)
 const picked = ref([]) // [{ file, problem }]
 const customerType = ref('New private customer')
 const busy = ref(false)
 const error = ref('')
+const refused = ref('') // why the last upload was not accepted, shown at the button
 
 const TYPES = [
   { value: 'New private customer', label: 'New customer', hint: 'Full questionnaire' },
@@ -35,6 +37,7 @@ const accept = computed(() => (limits.value?.accepted ?? ['.pdf', '.jpg', '.jpeg
 
 async function addFiles(list) {
   const all = [...picked.value.map((p) => p.file), ...list]
+  refused.value = ''
   picked.value = await checkFiles(all, limits.value)
 }
 const onPick = (e) => { addFiles([...(e.target.files || [])]); e.target.value = '' }
@@ -42,15 +45,21 @@ const onDrop = (e) => addFiles([...(e.dataTransfer?.files || [])])
 const remove = (i) => { picked.value = picked.value.filter((_, j) => j !== i); addFiles([]) }
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`)
 
+async function useSample(sample) {
+  picked.value = []
+  customerType.value = 'New private customer'
+  await addFiles(await sample.files())
+}
+
 async function start() {
   if (!valid.value || busy.value) return
   busy.value = true
-  error.value = ''
+  refused.value = ''
   try {
     const c = await api.createCase(picked.value.map((p) => p.file), customerType.value)
     router.push({ name: 'review', params: { id: c.id } })
   } catch (e) {
-    error.value = e.message
+    refused.value = e.message
   } finally {
     busy.value = false
   }
@@ -95,6 +104,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
 
         <fieldset class="step">
           <legend class="eyebrow">2 · Documents</legend>
+          <component :is="samples.picker" v-if="samples" :disabled="busy" @pick="useSample" />
           <label class="drop" @dragover.prevent @drop.prevent="onDrop">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4" /><path d="M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
             <span class="drop-title">Drop documents here, or choose files</span>
@@ -117,6 +127,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
         </fieldset>
 
         <div class="go">
+          <p v-if="refused" role="alert" class="alert alert-error">{{ refused }}</p>
           <button class="btn btn-primary big-btn" :aria-disabled="String(!valid || busy)" @click="start">
             {{ busy ? 'Reading documents…' : '3 · Pre-fill questionnaire' }}
           </button>
@@ -129,13 +140,13 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
         <div class="scroll">
           <table class="t">
             <thead>
-              <tr><th scope="col">Case</th><th scope="col">Type</th><th scope="col" class="num">Documents</th><th scope="col">Status</th></tr>
+              <tr><th scope="col">Case</th><th scope="col">Type</th><th scope="col" class="num docs">Documents</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               <tr v-for="c in cases" :key="c.id">
                 <th scope="row"><RouterLink :to="`/cases/${c.id}`" class="mono">{{ c.id }}</RouterLink></th>
                 <td class="muted">{{ c.customer_type }}</td>
-                <td class="num">{{ c.documents }}</td>
+                <td class="num docs">{{ c.documents }}</td>
                 <td><span :class="['badge', statusOf(c).cls]">{{ statusOf(c).label }}</span></td>
               </tr>
               <tr v-if="!cases.length"><td colspan="4" class="muted">No cases yet.</td></tr>
@@ -183,7 +194,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
 .file-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .file-name { font-weight: 500; overflow-wrap: anywhere; }
 .problem { color: var(--error-ink); }
-.remove { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-xs); }
+.remove { min-height: 44px; padding: 0 var(--space-3); font-size: var(--text-xs); }
 .go { display: flex; flex-direction: column; gap: var(--space-2); }
 .big-btn { min-height: 48px; font-size: var(--text-lg); width: 100%; }
 
@@ -193,11 +204,14 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
 .t th, .t td { text-align: left; padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line-soft); }
 .t thead th { font-size: var(--text-xs); font-weight: 600; color: var(--muted); background: var(--surface-2); padding-top: var(--space-3); padding-bottom: var(--space-3); }
 .t tbody tr:last-child th, .t tbody tr:last-child td { border-bottom: 0; }
-.t th[scope='row'] { font-weight: 500; }
+.t th[scope='row'] { font-weight: 500; white-space: nowrap; }
+.t th[scope='row'] a { display: inline-block; padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; }
 .num { text-align: right !important; }
 
 @media (max-width: 640px) {
   .wrap { padding: var(--space-5); }
-  .types { grid-template-columns: 1fr; }
+  .t { min-width: 0; }
+  .t th, .t td { padding: var(--space-3) var(--space-3); }
+  .docs { display: none; }
 }
 </style>

@@ -11,7 +11,7 @@ Errors answer `{"detail": "message"}` or `{"detail": {"message": "...", ...}}`. 
 | `GET /session` | Who is signed in, and the mode | 200 | 401 |
 | `POST /session` | Sign in (`{"user", "password"}`); sets the cookie | 200 | 401 · 429 locked · 404 in demo mode |
 | `DELETE /session` | Sign out | 200 | — |
-| `GET /limits` | Upload limits and customer types, for the frontend's checks | 200 | — |
+| `GET /limits` | Upload limits, customer types and available form files | 200 | — |
 | `GET /cases` | Case list with flagged and missing counts | 200 | — |
 | `POST /cases` | Create a case from documents (multipart: `files`, `customer_type`) | 201, the case | 413 too large · 415 wrong type · 422 empty, damaged, encrypted, unreadable, too many files or pages, unknown customer type |
 | `GET /cases/{id}` | Case with documents, fields and audit log | 200 | 404 · 422 malformed id |
@@ -19,6 +19,7 @@ Errors answer `{"detail": "message"}` or `{"detail": {"message": "...", ...}}`. 
 | `PATCH /cases/{id}/fields/{field}` | `{"value": "..."}` edits a value; `{"checked": true}` confirms a flagged one | 200, the case | 404 · 409 case approved · 422 value rejected (`detail.message`, `detail.field`) |
 | `POST /cases/{id}/approve` | Lock the case | 200, the case | 409 open fields (`detail.fields`) or already approved |
 | `GET /cases/{id}/export.docx` | Filled questionnaire as an editable Word file | 200 Word file | 409 not approved |
+| `GET /cases/{id}/export.pdf` | Filled questionnaire as a PDF form with editable fields | 200 PDF | 404 no PDF template · 409 not approved, or a letter the form cannot show |
 | `GET /cases/{id}/export` | Filled questionnaire, origin of every value and audit log | 200 JSON | 409 not approved |
 | `GET /cases/{id}/export.csv` | Questionnaire as semicolon CSV for Excel, formulas neutralised | 200 `text/csv` | 409 not approved |
 
@@ -28,6 +29,7 @@ Errors answer `{"detail": "message"}` or `{"detail": {"message": "...", ...}}`. 
 {
   "id": "KYC-0142",
   "customer_type": "New private customer",
+  "questionnaire": "private_customer_v1",
   "status": "in_review",
   "documents": [{"name": "meldezettel.txt", "doc_type": "meldezettel", "lines": [{"page": 1, "line": 4, "text": "Adresse: Praterstraße 21/4, 1020 Wien"}]}],
   "warnings": [],

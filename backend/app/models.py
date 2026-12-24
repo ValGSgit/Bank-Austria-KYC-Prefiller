@@ -6,13 +6,13 @@ service is, where the value came from, and what a person has done with it.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
-class Status(str, Enum):
+class Status(StrEnum):
     AUTO = "auto"          # filled by the service, no issue found
     FLAGGED = "flagged"    # filled, but a check needs a person's eye
     MISSING = "missing"    # not found in any document
@@ -26,7 +26,7 @@ class Source(BaseModel):
     page: int          # 1-based
     line: int          # 1-based line number on that page
     text: str          # the full source line, shown in the viewer
-    box: tuple[float, float, float, float] | None = None  # where the line is on the page, as fractions
+    box: tuple[float, float, float, float] | None = None  # where the value is on the page, as fractions
 
 
 class Suggestion(BaseModel):
@@ -73,7 +73,7 @@ class DocumentView(BaseModel):
 
 
 class AuditEntry(BaseModel):
-    at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     actor: str
     action: str              # uploaded, extracted, edited, checked, approved, exported
     field: str | None = None
@@ -85,6 +85,7 @@ class AuditEntry(BaseModel):
 class Case(BaseModel):
     id: str = ""  # given by the store
     customer_type: str
+    questionnaire: str = "private_customer_v1"  # stays with the case when another form is introduced
     status: str = "in_review"  # in_review, approved
     documents: list[DocumentView]
     fields: list[FieldRecord]

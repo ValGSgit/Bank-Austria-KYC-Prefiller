@@ -1,0 +1,997 @@
+{
+ "date": "23.12.2026",
+ "tests": {
+  "api": [
+   {
+    "name": "Review flow from flagged to approved",
+    "passed": true
+   },
+   {
+    "name": "Upload creates case",
+    "passed": true
+   },
+   {
+    "name": "Csv export neutralises formulas",
+    "passed": true
+   },
+   {
+    "name": "Edited value does not claim a document source",
+    "passed": true
+   },
+   {
+    "name": "Typing the document value back restores its source",
+    "passed": true
+   },
+   {
+    "name": "Expired id typed by staff is flagged too",
+    "passed": true
+   },
+   {
+    "name": "Birth date must be in the past",
+    "passed": true
+   },
+   {
+    "name": "Invalid value from a document is flagged and cannot be confirmed",
+    "passed": true
+   },
+   {
+    "name": "Approval keeps how each field was settled",
+    "passed": true
+   },
+   {
+    "name": "Unrecognised document gives a warning",
+    "passed": true
+   },
+   {
+    "name": "Word template covers the questionnaire",
+    "passed": true
+   },
+   {
+    "name": "Word export is filled once",
+    "passed": true
+   },
+   {
+    "name": "Word placeholder split over runs",
+    "passed": true
+   },
+   {
+    "name": "Request size is limited with and without a declared length",
+    "passed": true
+   },
+   {
+    "name": "Json body is limited",
+    "passed": true
+   },
+   {
+    "name": "Every export is on record",
+    "passed": true
+   }
+  ],
+  "forms": [
+   {
+    "name": "Pdf form has every field",
+    "passed": true
+   },
+   {
+    "name": "Pdf export is filled and editable",
+    "passed": true
+   },
+   {
+    "name": "Pdf never drops a letter silently",
+    "passed": true
+   },
+   {
+    "name": "Pdf needs approval",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Vor- und Nachname-full name]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Staatsb\\xfcrgerschaft:-nationality]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Wohnadresse-address]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[PEP-pep]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[case id-case id]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Steuerliche Ans\\xe4ssigkeit-None]",
+    "passed": true
+   },
+   {
+    "name": "Labels are matched by wording[Name der Mutter-None]",
+    "passed": true
+   },
+   {
+    "name": "New fields get usable names",
+    "passed": true
+   },
+   {
+    "name": "A form is analysed without changing anything",
+    "passed": true
+   }
+  ],
+  "llm": [
+   {
+    "name": "Value points at its line",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item0]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item1]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item2]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item3]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item4]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item5]",
+    "passed": true
+   },
+   {
+    "name": "Anything not in the document is dropped[item6]",
+    "passed": true
+   },
+   {
+    "name": "Bad answers change nothing[500]",
+    "passed": true
+   },
+   {
+    "name": "Bad answers change nothing[no json]",
+    "passed": true
+   },
+   {
+    "name": "Bad answers change nothing[[]]",
+    "passed": true
+   },
+   {
+    "name": "Bad answers change nothing[{\"values\": 3}]",
+    "passed": true
+   },
+   {
+    "name": "Bad answers change nothing[{\"values\": [1, null]}]",
+    "passed": true
+   },
+   {
+    "name": "Same document same result even if the model wavers",
+    "passed": true
+   },
+   {
+    "name": "Customer data stays on the banks machines",
+    "passed": true
+   }
+  ],
+  "pipeline": [
+   {
+    "name": "Golden values and statuses[text]",
+    "passed": true
+   },
+   {
+    "name": "Golden values and statuses[pdf]",
+    "passed": true
+   },
+   {
+    "name": "Golden values and statuses[scan]",
+    "passed": true
+   },
+   {
+    "name": "Every filled value points at its source line",
+    "passed": true
+   },
+   {
+    "name": "Address conflict names both documents",
+    "passed": true
+   },
+   {
+    "name": "Expired id is flagged",
+    "passed": true
+   },
+   {
+    "name": "Helpers",
+    "passed": true
+   },
+   {
+    "name": "Value printed below its label",
+    "passed": true
+   },
+   {
+    "name": "Title decides the type not a later mention or the file name",
+    "passed": true
+   },
+   {
+    "name": "Two different people are flagged",
+    "passed": true
+   }
+  ],
+  "reading": [
+   {
+    "name": "Icao specimen",
+    "passed": true
+   },
+   {
+    "name": "Id card specimen",
+    "passed": true
+   },
+   {
+    "name": "A wrong digit in the zone is noticed",
+    "passed": true
+   },
+   {
+    "name": "One lucky check digit is not proof",
+    "passed": true
+   },
+   {
+    "name": "Letter read as digit is settled by the check digit",
+    "passed": true
+   },
+   {
+    "name": "Names compare in zone spelling",
+    "passed": true
+   },
+   {
+    "name": "Long numbers and larger cards",
+    "passed": true
+   },
+   {
+    "name": "A heading in capitals is not a code line",
+    "passed": true
+   },
+   {
+    "name": "Unknown title with a zone is a passport",
+    "passed": true
+   },
+   {
+    "name": "Names from other countries are always checked",
+    "passed": true
+   },
+   {
+    "name": "Scan without a second source is never filled silently",
+    "passed": true
+   },
+   {
+    "name": "Zone confirms and contradicts",
+    "passed": true
+   },
+   {
+    "name": "Sideways scan is turned",
+    "passed": true
+   },
+   {
+    "name": "Lost accent in a name is flagged",
+    "passed": true
+   },
+   {
+    "name": "Value position on a scan",
+    "passed": true
+   },
+   {
+    "name": "Page position and image are kept",
+    "passed": true
+   },
+   {
+    "name": "Hidden text in a pdf is flagged",
+    "passed": true
+   },
+   {
+    "name": "The broken file is named",
+    "passed": true
+   },
+   {
+    "name": "Two documents in one file",
+    "passed": true
+   },
+   {
+    "name": "Reader gets no secrets and stops in time",
+    "passed": true
+   },
+   {
+    "name": "Reader output is not trusted",
+    "passed": true
+   },
+   {
+    "name": "Reader has no network",
+    "passed": true
+   },
+   {
+    "name": "A reader that floods or points elsewhere is stopped",
+    "passed": true
+   }
+  ],
+  "real_layouts": [
+   {
+    "name": "Official form with boxes",
+    "passed": true
+   },
+   {
+    "name": "Only the address someone leaves",
+    "passed": true
+   },
+   {
+    "name": "Address from boxes on a scan is always checked",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg M\\xfcller-L\\xfcdenscheidt]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[G\\xfcnther Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Bj\\xf6rn Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Bj\\xf6rn Bauer]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[G\\xfcnther Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas M\\xfcller-L\\xfcdenscheidt]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Anna Maria Kova\\u010d]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Mira Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Lukas Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[K\\xe4the Lechner]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Paul Huber]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Eva S\\xfc\\xdfmayr]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[J\\xf6rg Wei\\xdf]",
+    "passed": true
+   },
+   {
+    "name": "Letters never look certain[Zo\\xeb Gruber]",
+    "passed": true
+   },
+   {
+    "name": "Letters are mostly right",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05.06.2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 06 2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 JUN 2003-05.06.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 M\\xc4R/MAR 2003-05.03.2003]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[05 XYZ 2003-None]",
+    "passed": true
+   },
+   {
+    "name": "Printed dates[soon-None]",
+    "passed": true
+   },
+   {
+    "name": "Phone photo of a whole case",
+    "passed": true
+   },
+   {
+    "name": "Page is found in a photo but not in a scan",
+    "passed": true
+   },
+   {
+    "name": "Engines that disagree lower the confidence",
+    "passed": true
+   },
+   {
+    "name": "Lost spaces are put back",
+    "passed": true
+   },
+   {
+    "name": "Text outside the page means it is not the page",
+    "passed": true
+   },
+   {
+    "name": "Translated label between label and value",
+    "passed": true
+   },
+   {
+    "name": "Numbered points of a dienstzettel",
+    "passed": true
+   }
+  ],
+  "security": [
+   {
+    "name": "Pdf upload is read",
+    "passed": true
+   },
+   {
+    "name": "Content type is ignored signature decides",
+    "passed": true
+   },
+   {
+    "name": "Extension must match content",
+    "passed": true
+   },
+   {
+    "name": "Images that cannot be read are refused with a reason",
+    "passed": true
+   },
+   {
+    "name": "Image bomb is refused",
+    "passed": true
+   },
+   {
+    "name": "Empty file is refused",
+    "passed": true
+   },
+   {
+    "name": "Oversized file is refused",
+    "passed": true
+   },
+   {
+    "name": "Too many files",
+    "passed": true
+   },
+   {
+    "name": "Damaged pdf",
+    "passed": true
+   },
+   {
+    "name": "Encrypted pdf",
+    "passed": true
+   },
+   {
+    "name": "Too many pdf pages",
+    "passed": true
+   },
+   {
+    "name": "Unknown customer type",
+    "passed": true
+   },
+   {
+    "name": "Safe filename[../../etc/passwd-passwd]",
+    "passed": true
+   },
+   {
+    "name": "Safe filename[C:\\\\Users\\\\x\\\\pass port.PDF-pass port.pdf]",
+    "passed": true
+   },
+   {
+    "name": "Safe filename[rep\\u202eort.txt-report.txt]",
+    "passed": true
+   },
+   {
+    "name": "Safe filename[<img onerror=x>.txt- img onerror x .txt]",
+    "passed": true
+   },
+   {
+    "name": "Safe filename[-document-1]",
+    "passed": true
+   },
+   {
+    "name": "Duplicate names are made unique",
+    "passed": true
+   },
+   {
+    "name": "Clean text removes hidden characters",
+    "passed": true
+   },
+   {
+    "name": "Clean text length",
+    "passed": true
+   },
+   {
+    "name": "Formats accept and normalise[date-14.03.1991-14.03.1991]",
+    "passed": true
+   },
+   {
+    "name": "Formats accept and normalise[yes no-no-No]",
+    "passed": true
+   },
+   {
+    "name": "Formats accept and normalise[id document-p482 1937-P4821937]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date:14.03.1991]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date: 14.03.1991 ]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date:29.02.2024]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date:29.02.2023]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date:31.02.1991]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[date:1991-03-14]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[id document:p482 1937]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[id document:P48-21937]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[id document:P48]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[yes no:yes]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[yes no:NO]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[yes no:maybe]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Jean-Paul M\\xfcller-L\\xfcdenscheidt]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Siobh\\xe1n O'Brien]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Siobh\\xe1n O\\u2019Brien]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Dr. Elif Y\\u0131lmaz]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Anna\\u200b Huber]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Anna <b>Huber</b>]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[name:Anna Huber 2]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[text:Praterstra\\xdfe 21/4, 1020 Wien]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[text:abcdef]",
+    "passed": true
+   },
+   {
+    "name": "Shared format cases[text:]",
+    "passed": true
+   },
+   {
+    "name": "Api rejects bad value and keeps old one",
+    "passed": true
+   },
+   {
+    "name": "Path parameters are strict",
+    "passed": true
+   },
+   {
+    "name": "Spreadsheet safe",
+    "passed": true
+   },
+   {
+    "name": "Security headers",
+    "passed": true
+   }
+  ],
+  "tls_check": [
+   {
+    "name": "Hybrid server is recognised",
+    "passed": true
+   },
+   {
+    "name": "Classical server is recognised[classical curve]",
+    "passed": true
+   },
+   {
+    "name": "Classical server is recognised[TLS 1.2]",
+    "passed": true
+   },
+   {
+    "name": "No verdict without a tls answer",
+    "passed": true
+   }
+  ],
+  "vault": [
+   {
+    "name": "Nothing readable on disk",
+    "passed": true
+   },
+   {
+    "name": "Same software elsewhere cannot open the data[other key]",
+    "passed": true
+   },
+   {
+    "name": "Same software elsewhere cannot open the data[other installation]",
+    "passed": true
+   },
+   {
+    "name": "Header is protected",
+    "passed": true
+   },
+   {
+    "name": "Changed and swapped records are refused",
+    "passed": true
+   },
+   {
+    "name": "History cannot be rewritten even from inside[<lambda>0]",
+    "passed": true
+   },
+   {
+    "name": "History cannot be rewritten even from inside[<lambda>1]",
+    "passed": true
+   },
+   {
+    "name": "History cannot be rewritten even from inside[<lambda>2]",
+    "passed": true
+   },
+   {
+    "name": "Failed change is not saved",
+    "passed": true
+   },
+   {
+    "name": "Pilot refuses to start half configured",
+    "passed": true
+   },
+   {
+    "name": "New key opens everything and the old one nothing",
+    "passed": true
+   },
+   {
+    "name": "Damaged data stops the change completely[cases-body]",
+    "passed": true
+   },
+   {
+    "name": "Damaged data stops the change completely[pages-image]",
+    "passed": true
+   },
+   {
+    "name": "Damaged data stops the change completely[users-body]",
+    "passed": true
+   },
+   {
+    "name": "Damaged data stops the change completely[answers-body]",
+    "passed": true
+   },
+   {
+    "name": "Key is only changed while nothing else runs",
+    "passed": true
+   },
+   {
+    "name": "Every route needs a session",
+    "passed": true
+   },
+   {
+    "name": "Sign in and out",
+    "passed": true
+   },
+   {
+    "name": "Wrong name and wrong password look the same and lock",
+    "passed": true
+   },
+   {
+    "name": "Idle session ends",
+    "passed": true
+   },
+   {
+    "name": "Requests from other websites are refused",
+    "passed": true
+   }
+  ]
+ },
+ "frontend": {
+  "passed": 27,
+  "failed": 0
+ },
+ "public": [
+  {
+   "name": "ID card, German style",
+   "values": 47,
+   "auto": 44.7,
+   "check": 27.7,
+   "flagged": 27.7,
+   "silent": 0.0,
+   "contradictions": 13
+  },
+  {
+   "name": "ID card, English style",
+   "values": 53,
+   "auto": 47.2,
+   "check": 30.2,
+   "flagged": 22.6,
+   "silent": 0.0,
+   "contradictions": 7
+  },
+  {
+   "name": "ID card, French style",
+   "values": 39,
+   "auto": 56.4,
+   "check": 41.0,
+   "flagged": 2.6,
+   "silent": 0.0,
+   "contradictions": 6
+  },
+  {
+   "name": "ID card, Spanish style",
+   "values": 52,
+   "auto": 48.1,
+   "check": 32.7,
+   "flagged": 19.3,
+   "silent": 0.0,
+   "contradictions": 8
+  },
+  {
+   "name": "Passport, French style",
+   "values": 52,
+   "auto": 59.6,
+   "check": 23.1,
+   "flagged": 17.3,
+   "silent": 0.0,
+   "contradictions": 8
+  },
+  {
+   "name": "Passport, Portuguese style",
+   "values": 51,
+   "auto": 66.7,
+   "check": 23.5,
+   "flagged": 9.8,
+   "silent": 0.0,
+   "contradictions": 9
+  },
+  {
+   "name": "Passport, Dutch style",
+   "values": 46,
+   "auto": 52.2,
+   "check": 23.9,
+   "flagged": 23.9,
+   "silent": 0.0,
+   "contradictions": 14
+  },
+  {
+   "name": "All",
+   "values": 340,
+   "auto": 53.5,
+   "check": 28.5,
+   "flagged": 18.0,
+   "silent": 0.0,
+   "contradictions": 65
+  }
+ ],
+ "pages": {
+  "frames": 120,
+  "found": 69.2,
+  "wrong": 5.8
+ },
+ "levels": [
+  {
+   "layout": "simple",
+   "file": "good scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 10.8,
+   "auto": 195,
+   "check": 3,
+   "flagged": 2,
+   "silent": 0
+  },
+  {
+   "layout": "simple",
+   "file": "typical scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 11.3,
+   "auto": 196,
+   "check": 1,
+   "flagged": 3,
+   "silent": 0
+  },
+  {
+   "layout": "simple",
+   "file": "poor scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 11.5,
+   "auto": 193,
+   "check": 4,
+   "flagged": 3,
+   "silent": 0
+  },
+  {
+   "layout": "real",
+   "file": "PDF",
+   "values": 200,
+   "customers": 25,
+   "seconds": 1.4,
+   "auto": 173,
+   "check": 25,
+   "flagged": 2,
+   "silent": 0
+  },
+  {
+   "layout": "real",
+   "file": "typical scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 11.5,
+   "auto": 146,
+   "check": 53,
+   "flagged": 1,
+   "silent": 0
+  },
+  {
+   "layout": "real",
+   "file": "poor scan",
+   "values": 200,
+   "customers": 25,
+   "seconds": 8.9,
+   "auto": 165,
+   "check": 28,
+   "flagged": 7,
+   "silent": 0
+  },
+  {
+   "layout": "real",
+   "file": "phone photo",
+   "values": 200,
+   "customers": 25,
+   "seconds": 11.3,
+   "auto": 145,
+   "check": 50,
+   "flagged": 5,
+   "silent": 0
+  },
+  {
+   "layout": "real",
+   "file": "bad phone photo",
+   "values": 200,
+   "customers": 25,
+   "seconds": 11.4,
+   "auto": 128,
+   "check": 62,
+   "flagged": 10,
+   "silent": 0
+  }
+ ],
+ "requests": 120
+}

@@ -5,6 +5,7 @@ __pycache__/
 .env
 node_modules/
 dist/
+dist-demo/
 .DS_Store
 # never commit real customer documents
 uploads/
@@ -12,4 +13,7 @@ real-data/
 # pilot data and secrets
 *.db
 *.db-*
+*.db.lock
 *.key
+backend/models/
+.schemathesis/

@@ -17,7 +17,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-from typing import Callable
+from collections.abc import Callable, Collection
 from urllib.parse import urlsplit
 
 import httpx
@@ -38,7 +38,7 @@ SYSTEM = (
 )
 
 
-def check_url(url: str, allowed_hosts: set[str]) -> str:
+def check_url(url: str, allowed_hosts: Collection[str]) -> str:
     """Customer data may only go to this machine, or by HTTPS to a host the bank listed."""
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -46,14 +46,14 @@ def check_url(url: str, allowed_hosts: set[str]) -> str:
         local = ipaddress.ip_address(host).is_loopback
     except ValueError:
         local = host == "localhost"
-    if parts.scheme in ("http", "https") and local or parts.scheme == "https" and host in allowed_hosts:
+    if (parts.scheme in ("http", "https") and local) or (parts.scheme == "https" and host in allowed_hosts):
         return url.rstrip("/")
     raise ValueError("KYC_LLM_URL must be on this machine, or use https and be listed in KYC_LLM_HOSTS")
 
 
 class LocalLLM:
     def __init__(self, url: str, model: str, recall: Callable[[str], str | None], remember: Callable[[str, str], None],
-                 allowed_hosts: set[str] = frozenset(), transport: httpx.BaseTransport | None = None):
+                 allowed_hosts: Collection[str] = (), transport: httpx.BaseTransport | None = None):
         self._url, self._model = check_url(url, allowed_hosts), model
         self._recall, self._remember = recall, remember
         # trust_env=False: no proxy from the environment. Redirects are not followed.
@@ -89,7 +89,7 @@ class LocalLLM:
             }}},
         }
         wanted = "\n".join(f"- {f['id']}: {f['label']}" for f in missing)
-        document = "\n".join(f"{n}| {l.text}" for n, l in enumerate(lines, start=1))
+        document = "\n".join(f"{n}| {line.text}" for n, line in enumerate(lines, start=1))
         return {
             "model": self._model, "temperature": 0, "seed": 1, "max_tokens": 800,
             "messages": [{"role": "system", "content": SYSTEM},
@@ -117,5 +117,5 @@ class LocalLLM:
             except InvalidValue:
                 continue
             if value:
-                found[fid] = Candidate(fid, value, CONFIDENCE, line, method="llm")
+                found[fid] = Candidate(fid, value, CONFIDENCE, line, method="llm", printed=text)
         return list(found.values())

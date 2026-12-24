@@ -6,7 +6,7 @@ Rules
   client's content type. The file extension must agree with the signature.
 - Accepted: PDF, JPEG, PNG, and UTF-8 plain text (used for the synthetic samples).
 - Files are only looked at here, never opened. Opening them happens in a separate
-  process without access to keys or data (app/reader.py).
+  process without access to keys or data (app/reader).
 - File names are reduced to a safe base name; the client's path is never used.
 """
 

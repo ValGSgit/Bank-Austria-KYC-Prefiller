@@ -14,9 +14,11 @@ function realDate(v) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
+// Same cleaning as the API: hidden characters removed, whitespace collapsed.
+export const cleanText = (raw) => raw.normalize('NFC').replace(/[\t\n\r]/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim()
+
 export function checkFormat(field, raw) {
-  // Same cleaning as the API: whitespace collapsed, hidden characters removed.
-  const value = raw.normalize('NFC').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()
+  const value = cleanText(raw)
   if (!value) return ''
   if (field.max_length && value.length > field.max_length) return `Too long: at most ${field.max_length} characters.`
   const rule = FORMATS[field.format]

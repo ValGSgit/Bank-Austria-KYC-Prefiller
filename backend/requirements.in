@@ -11,3 +11,6 @@ numpy
 python-docx
 cryptography
 argon2-cffi
+onnxruntime
+pypdf
+scipy

@@ -1,0 +1,363 @@
+[
+ {
+  "text": [
+   "Muster AG",
+   "1010 Wien",
+   "Dienstzeugnis / Beschäftigungsbestätigung",
+   "Herr Paul Lechner ist seit 3. Mai 2019 in unserem Haus",
+   "als Lagerarbeiter vollzeitbeschäftigt."
+  ],
+  "full_name": "Paul Lechner",
+  "employer": "Muster AG",
+  "occupation": "Lagerarbeiter"
+ },
+ {
+  "text": [
+   "Bäckerei Öllinger KG",
+   "Arbeitsbestätigung",
+   "Zur Vorlage bei der Bank bestätigen wir das aufrechte Dienstverhältnis",
+   "von Frau Käthe Weiß, die bei uns die Position",
+   "einer Verkäuferin innehat."
+  ],
+  "full_name": "Käthe Weiß",
+  "employer": "Bäckerei Öllinger KG",
+  "occupation": "Verkäuferin"
+ },
+ {
+  "text": [
+   "Example Tech GmbH",
+   "Einkommensbestätigung",
+   "Dienstnehmerin: Mira Huber",
+   "Beschäftigt als: Softwareentwicklerin",
+   "Monatliches Nettoeinkommen: [AMOUNT]"
+  ],
+  "full_name": "Mira Huber",
+  "employer": "Example Tech GmbH",
+  "occupation": "Softwareentwicklerin"
+ },
+ {
+  "text": [
+   "Stadt Wien - Magistratsabteilung 11",
+   "Dienstbestätigung",
+   "Frau Eva Gruber, geb. 02.03.1988, ist Bedienstete der Stadt Wien",
+   "und als Kindergartenpädagogin eingesetzt."
+  ],
+  "full_name": "Eva Gruber",
+  "employer": "Stadt Wien - Magistratsabteilung 11",
+  "occupation": "Kindergartenpädagogin"
+ },
+ {
+  "text": [
+   "Größwang Bau GmbH",
+   "Beschäftigungsbestätigung",
+   "Wir bescheinigen hiermit, dass Herr Lukas Bauer",
+   "unserem Unternehmen seit 2015 als Polier angehört."
+  ],
+  "full_name": "Lukas Bauer",
+  "employer": "Größwang Bau GmbH",
+  "occupation": "Polier"
+ },
+ {
+  "text": [
+   "Gasthaus Lechner e.U.",
+   "Arbeitsbestätigung",
+   "Frau Anna Maria Süßmayr arbeitet bei mir als Kellnerin,",
+   "30 Stunden pro Woche."
+  ],
+  "full_name": "Anna Maria Süßmayr",
+  "employer": "Gasthaus Lechner e.U.",
+  "occupation": "Kellnerin"
+ },
+ {
+  "text": [
+   "Ordination Dr. Zoë Bauer",
+   "Arbeitsbestätigung",
+   "Hiermit bestätige ich, Frau Mira Lechner in meiner Ordination",
+   "als Ordinationsassistentin zu beschäftigen."
+  ],
+  "full_name": "Mira Lechner",
+  "employer": "Ordination Dr. Zoë Bauer",
+  "occupation": "Ordinationsassistentin"
+ },
+ {
+  "text": [
+   "Süßmayr & Söhne GmbH",
+   "Dienstzettel",
+   "1. Arbeitgeber: Süßmayr & Söhne GmbH, Industriestraße 5",
+   "2. Arbeitnehmer: Jörg Müller-Lüdenscheidt",
+   "5. Vorgesehene Verwendung: Elektriker"
+  ],
+  "full_name": "Jörg Müller-Lüdenscheidt",
+  "employer": "Süßmayr & Söhne GmbH",
+  "occupation": "Elektriker"
+ },
+ {
+  "text": [
+   "Universitätsklinikum Musterstadt",
+   "Arbeitsbestätigung",
+   "Herr Günther Huber steht seit 1. Jänner 2020 als",
+   "diplomierter Krankenpfleger im Dienst unseres Hauses."
+  ],
+  "full_name": "Günther Huber",
+  "employer": "Universitätsklinikum Musterstadt",
+  "occupation": "diplomierter Krankenpfleger"
+ },
+ {
+  "text": [
+   "Muster Reinigung GmbH & Co KG",
+   "Arbeitsbestätigung",
+   "es wird bestätigt, dass Björn Gruber seit April bei uns im Bereich",
+   "Gebäudereinigung als Vorarbeiter angestellt ist"
+  ],
+  "full_name": "Björn Gruber",
+  "employer": "Muster Reinigung GmbH & Co KG",
+  "occupation": "Vorarbeiter"
+ },
+ {
+  "text": [
+   "An die Bank Austria",
+   "Arbeitsbestätigung",
+   "Der Dienstnehmer Paul Weiß ist bei der Firma Example Tech GmbH",
+   "unbefristet beschäftigt. Seine Tätigkeit: Projektleiter."
+  ],
+  "full_name": "Paul Weiß",
+  "employer": "Example Tech GmbH",
+  "occupation": "Projektleiter"
+ },
+ {
+  "text": [
+   "Kanzlei Gruber & Partner Rechtsanwälte OG",
+   "Beschäftigungsbestätigung",
+   "Frau Mag. Käthe Huber ist in unserer Kanzlei als Konzipientin tätig."
+  ],
+  "full_name": "Käthe Huber",
+  "employer": "Kanzlei Gruber & Partner Rechtsanwälte OG",
+  "occupation": "Konzipientin"
+ },
+ {
+  "text": [
+   "Volksschule Musterdorf",
+   "Bezugsbestätigung / Arbeitsbestätigung",
+   "Frau Zoë Lechner unterrichtet seit September 2021 an unserer Schule",
+   "und ist als Volksschullehrerin angestellt."
+  ],
+  "full_name": "Zoë Lechner",
+  "employer": "Volksschule Musterdorf",
+  "occupation": "Volksschullehrerin"
+ },
+ {
+  "text": [
+   "Muster AG, Personalwesen",
+   "Arbeitsbestätigung",
+   "Betreff: Bestätigung für Anna Maria Bauer",
+   "Frau Bauer ist bei der Muster AG seit 2018 in der Buchhaltung beschäftigt,",
+   "ihre Funktion ist Leiterin Rechnungswesen."
+  ],
+  "full_name": "Anna Maria Bauer",
+  "employer": "Muster AG",
+  "occupation": "Leiterin Rechnungswesen"
+ },
+ {
+  "text": [
+   "Süßmayr & Söhne GmbH",
+   "Arbeitsbestätigung",
+   "Herr Lukas Weiß war von 2012 bis 2016 als Lehrling und ist seither",
+   "als Tischlergeselle bei uns beschäftigt."
+  ],
+  "full_name": "Lukas Weiß",
+  "employer": "Süßmayr & Söhne GmbH",
+  "occupation": "Tischlergeselle"
+ },
+ {
+  "text": [
+   "Muster Pflege GmbH",
+   "Arbeitsbestätigung",
+   "Sehr geehrter Herr Direktor Huber,",
+   "wir bestätigen, dass Frau Eva Weiß seit 2020 als Pflegeassistentin",
+   "bei uns beschäftigt ist."
+  ],
+  "full_name": "Eva Weiß",
+  "employer": "Muster Pflege GmbH",
+  "occupation": "Pflegeassistentin"
+ },
+ {
+  "text": [
+   "Tischlerei Weiß GmbH",
+   "Salzburger Straße 4, 4020 Linz",
+   "Arbeitsbestätigung",
+   "Frau Mira Bauer, wohnhaft in Linz, ist seit dem 1. Februar 2022",
+   "in unserer Tischlerei als Bürokauffrau beschäftigt."
+  ],
+  "full_name": "Mira Bauer",
+  "employer": "Tischlerei Weiß GmbH",
+  "occupation": "Bürokauffrau"
+ },
+ {
+  "text": [
+   "Muster Logistik AG",
+   "Bestätigung des Dienstverhältnisses / Arbeitsbestätigung",
+   "Wir bestätigen, Herrn Jörg Lechner seit 2017 als Staplerfahrer",
+   "zu beschäftigen."
+  ],
+  "full_name": "Jörg Lechner",
+  "employer": "Muster Logistik AG",
+  "occupation": "Staplerfahrer"
+ },
+ {
+  "text": [
+   "Pfarre Musterkirchen",
+   "Arbeitsbestätigung",
+   "Herr Paul Süßmayr ist bei der Pfarre Musterkirchen als Mesner",
+   "mit 20 Wochenstunden angestellt."
+  ],
+  "full_name": "Paul Süßmayr",
+  "employer": "Pfarre Musterkirchen",
+  "occupation": "Mesner"
+ },
+ {
+  "text": [
+   "Example Soft GmbH",
+   "Dienstzettel",
+   "Name des Arbeitnehmers: Zoë Huber",
+   "Verwendung: Datenanalystin",
+   "Beginn des Dienstverhältnisses: 01.09.2023"
+  ],
+  "full_name": "Zoë Huber",
+  "employer": "Example Soft GmbH",
+  "occupation": "Datenanalystin"
+ },
+ {
+  "text": [
+   "Hotel Musterhof KG",
+   "Arbeitsbestätigung",
+   "Sehr geehrte Frau Weiß,",
+   "gerne bestätigen wir Ihnen, dass Herr Björn Bauer",
+   "bei uns die Funktion des Küchenchefs ausübt."
+  ],
+  "full_name": "Björn Bauer",
+  "employer": "Hotel Musterhof KG",
+  "occupation": "Küchenchefs"
+ },
+ {
+  "text": [
+   "Land Niederösterreich",
+   "Dienstbestätigung",
+   "Herr Ing. Günther Gruber steht in einem unbefristeten Dienstverhältnis",
+   "zum Land Niederösterreich und wird als Bautechniker verwendet."
+  ],
+  "full_name": "Günther Gruber",
+  "employer": "Land Niederösterreich",
+  "occupation": "Bautechniker"
+ },
+ {
+  "text": [
+   "Muster Bank AG",
+   "Einkommensbestätigung",
+   "Dienstnehmer: Lukas Müller-Lüdenscheidt",
+   "Geburtsdatum: 04.04.1984",
+   "Dienststellung: Filialleiter",
+   "Nettobezug: [AMOUNT]"
+  ],
+  "full_name": "Lukas Müller-Lüdenscheidt",
+  "employer": "Muster Bank AG",
+  "occupation": "Filialleiter"
+ },
+ {
+  "text": [
+   "Friseursalon Käthe",
+   "Inhaberin Käthe Öllinger",
+   "Arbeitsbestätigung",
+   "Meine Mitarbeiterin Eva Huber ist als Friseurin geringfügig beschäftigt."
+  ],
+  "full_name": "Eva Huber",
+  "employer": "Friseursalon Käthe",
+  "occupation": "Friseurin"
+ },
+ {
+  "text": [
+   "Größwang Elektro GmbH & Co KG",
+   "Arbeitsbestätigung",
+   "Hiermit bestätigen wir, dass Frau Anna Maria Kovač",
+   "seit 15.03.2020 als kaufmännische Angestellte tätig ist."
+  ],
+  "full_name": "Anna Maria Kovač",
+  "employer": "Größwang Elektro GmbH & Co KG",
+  "occupation": "kaufmännische Angestellte"
+ },
+ {
+  "text": [
+   "Verein Musterhilfe",
+   "Beschäftigungsbestätigung",
+   "Frau DI Mira Weiß leitet seit 2019 unser Projektbüro.",
+   "Dienstvertragliche Tätigkeit: Projektmanagerin"
+  ],
+  "full_name": "Mira Weiß",
+  "employer": "Verein Musterhilfe",
+  "occupation": "Projektmanagerin"
+ },
+ {
+  "text": [
+   "Süßmayr Transporte e.U.",
+   "Arbeitsbestätigung",
+   "Hr. Lukas Gruber fährt für unser Unternehmen als LKW-Fahrer",
+   "seit mehr als zehn Jahren."
+  ],
+  "full_name": "Lukas Gruber",
+  "employer": "Süßmayr Transporte e.U.",
+  "occupation": "LKW-Fahrer"
+ },
+ {
+  "text": [
+   "Muster Consulting GmbH",
+   "Arbeitsbestätigung",
+   "Betrifft: Frau Käthe Lechner, geb. 11.11.1990",
+   "Die Genannte ist als Senior Beraterin in unserem Wiener Büro tätig."
+  ],
+  "full_name": "Käthe Lechner",
+  "employer": "Muster Consulting GmbH",
+  "occupation": "Senior Beraterin"
+ },
+ {
+  "text": [
+   "Bildungsdirektion Musterland",
+   "Dienstbestätigung",
+   "Es wird bestätigt, dass Herr Mag. Paul Huber",
+   "an der HTL Musterstadt als Lehrer in Verwendung steht."
+  ],
+  "full_name": "Paul Huber",
+  "employer": "Bildungsdirektion Musterland",
+  "occupation": "Lehrer"
+ },
+ {
+  "text": [
+   "Apotheke Zum Muster OG",
+   "Arbeitsbestätigung",
+   "Frau Eva Süßmayr ist in unserer Apotheke als Apothekerin angestellt.",
+   "Davor war sie als Aspirantin bei uns."
+  ],
+  "full_name": "Eva Süßmayr",
+  "employer": "Apotheke Zum Muster OG",
+  "occupation": "Apothekerin"
+ },
+ {
+  "text": [
+   "Muster Handels GmbH",
+   "Arbeitsbestätigung",
+   "Herr Jörg Weiß ist Angestellter unserer Firma",
+   "und arbeitet im Verkauf."
+  ],
+  "full_name": "Jörg Weiß",
+  "employer": "Muster Handels GmbH",
+  "occupation": null
+ },
+ {
+  "text": [
+   "Example Klinik gemeinnützige GmbH",
+   "Arbeitsbestätigung",
+   "Dr. Zoë Gruber ist an unserer Klinik als Assistenzärztin tätig."
+  ],
+  "full_name": "Zoë Gruber",
+  "employer": "Example Klinik gemeinnützige GmbH",
+  "occupation": "Assistenzärztin"
+ }
+]

@@ -12,6 +12,7 @@ import './style.css'
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior: (to, from, saved) => saved || { top: 0 },
   routes: [
     { path: '/sign-in', name: 'sign-in', component: LoginView },
     { path: '/', name: 'cases', component: CasesView },

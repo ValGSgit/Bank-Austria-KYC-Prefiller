@@ -1,4 +1,6 @@
-# Tests, sample documents and measurements only.
+# Tests, sample documents, measurements and code checks only.
 -c requirements.txt
+mypy
 pytest
 reportlab
+ruff

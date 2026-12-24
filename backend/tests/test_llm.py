@@ -32,7 +32,7 @@ def model(server, store=None):
 
 
 def values(*items):
-    return {"values": [dict(zip(("field", "line", "text"), i)) for i in items]}
+    return {"values": [dict(zip(("field", "line", "text"), i, strict=True)) for i in items]}
 
 
 def test_value_points_at_its_line():
