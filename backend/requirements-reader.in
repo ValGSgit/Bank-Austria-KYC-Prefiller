@@ -1,0 +1,7 @@
+# Only what the reader's container needs, in the same versions as the application.
+-c requirements.txt
+numpy
+onnxruntime
+pillow
+pypdfium2
+scipy

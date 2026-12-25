@@ -5,6 +5,7 @@ uvicorn
 pydantic
 python-multipart
 httpx
+pyjwt
 pypdfium2
 pillow
 numpy

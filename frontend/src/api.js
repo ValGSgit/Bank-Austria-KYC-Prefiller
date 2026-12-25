@@ -58,6 +58,8 @@ export const usePages = (fn) => { pageUrl = fn }
 
 export const api = {
   session: () => request('/session'),
+  signInMethod: () => request('/session/method'),
+  ssoUrl: (target) => `/api/session/sso?target=${enc(target)}`,
   signIn: (user, password) => request('/session', json('POST', { user, password })),
   signOut: () => request('/session', { method: 'DELETE' }),
   pageUrl: (id, doc, page) => pageUrl(id, doc, page),

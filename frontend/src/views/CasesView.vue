@@ -2,9 +2,11 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api.js'
+import { may } from '../session.js'
 import { checkFiles } from '../validation.js'
 
 const router = useRouter()
+const mayUpload = may('reviewer')
 const samples = inject('samples', null) // set by the demo page only
 const cases = ref([])
 const limits = ref(null)
@@ -71,6 +73,7 @@ function statusOf(c) {
   if (open) return { label: `${open} open field${open === 1 ? '' : 's'}`, cls: 'badge-flagged' }
   return { label: 'Ready to approve', cls: 'badge-auto' }
 }
+const day = (at) => new Date(at).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })
 const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved').length)
 </script>
 
@@ -79,7 +82,8 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
     <div class="head">
       <div class="head-text">
         <h1 class="display">Cases</h1>
-        <p class="muted">Start a case with the customer's documents. The questionnaire is pre-filled for your review.</p>
+        <p v-if="mayUpload" class="muted">Start a case with the customer's documents. The questionnaire is pre-filled for your review.</p>
+        <p v-else class="muted">Open a case to see its values, documents and audit log.</p>
       </div>
       <span class="pill"><strong>{{ toReview }}</strong> to review</span>
     </div>
@@ -87,7 +91,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
     <p v-if="error" role="alert" class="alert alert-error">{{ error }}</p>
 
     <div class="columns">
-      <section class="card new" aria-labelledby="new-title">
+      <section v-if="mayUpload" class="card new" aria-labelledby="new-title">
         <h2 id="new-title" class="title-lg">New case</h2>
 
         <fieldset class="step">
@@ -131,7 +135,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
           <button class="btn btn-primary big-btn" :aria-disabled="String(!valid || busy)" @click="start">
             {{ busy ? 'Reading documents…' : '3 · Pre-fill questionnaire' }}
           </button>
-          <span class="muted small center">Files are deleted after reading. Every value keeps a link to its source.</span>
+          <span class="muted small center">The uploaded files are deleted after reading. Page images stay with the case for comparison.</span>
         </div>
       </section>
 
@@ -147,7 +151,7 @@ const toReview = computed(() => cases.value.filter((c) => c.status !== 'approved
                 <th scope="row"><RouterLink :to="`/cases/${c.id}`" class="mono">{{ c.id }}</RouterLink></th>
                 <td class="muted">{{ c.customer_type }}</td>
                 <td class="num docs">{{ c.documents }}</td>
-                <td><span :class="['badge', statusOf(c).cls]">{{ statusOf(c).label }}</span></td>
+                <td><span :class="['badge', statusOf(c).cls]">{{ statusOf(c).label }}</span><br v-if="c.delete_on" /><span v-if="c.delete_on" class="muted small">Will be deleted on {{ day(c.delete_on) }}</span></td>
               </tr>
               <tr v-if="!cases.length"><td colspan="4" class="muted">No cases yet.</td></tr>
             </tbody>

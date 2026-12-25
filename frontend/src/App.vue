@@ -3,12 +3,13 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { session, signOut } from './session.js'
 
+const TAGS = { demo: 'Prototype for Bank Austria · sample data only', pilot: 'Pilot for Bank Austria', production: 'Bank Austria' }
+
 const router = useRouter()
 const initials = computed(() => (session.user || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase())
 
 async function leave() {
-  await signOut()
-  router.push({ name: 'sign-in' })
+  if (!(await signOut())) router.push({ name: 'sign-in' })
 }
 </script>
 
@@ -17,11 +18,11 @@ async function leave() {
     <div class="topbar-inner">
       <div class="brand">
         <RouterLink to="/" class="product">KYC Pre-fill</RouterLink>
-        <span class="tag">{{ session.mode === 'pilot' ? 'Pilot for Bank Austria' : 'Prototype for Bank Austria · sample data only' }}</span>
+        <span v-if="session.mode" class="tag">{{ TAGS[session.mode] }}</span>
       </div>
       <span v-if="session.user" class="user">
         <span class="avatar" aria-hidden="true">{{ initials }}</span><span class="name">{{ session.user }}</span>
-        <button v-if="session.mode === 'pilot'" class="leave" @click="leave">Sign out</button>
+        <button v-if="session.mode !== 'demo'" class="leave" @click="leave">Sign out</button>
       </span>
     </div>
   </header>
