@@ -58,6 +58,23 @@ Most wrong values are a lost accent in a name, or the letter O read as zero in a
 
 **What "0 of 340" means:** by the usual rule of thumb (three divided by the number of values), the true share can still be close to 1%. It is a good sign, not a guarantee.
 
+### The same split for this project's own documents
+
+`python -m scripts.measure_scans 10`, 25 Dec 2026: 80 made-up customers in eight kinds of files, from PDF to bad phone photo. Easier than real life, but the only numbers there are for addresses and employers.
+
+| Field | Right, filled automatically | Right, person asked to check | Wrong or empty, person warned | Wrong and not flagged |
+| --- | --- | --- | --- | --- |
+| Name | 78.8% | 8.8% | 12.5% | 0.0% |
+| Date of birth | 98.8% | 1.2% | 0.0% | 0.0% |
+| Nationality | 98.8% | 0.0% | 1.2% | 0.0% |
+| Document number | 96.2% | 1.2% | 2.5% | 0.0% |
+| Expiry date | 96.2% | 3.8% | 0.0% | 0.0% |
+| Address | 72.5% | 25.0% | 2.5% | 0.0% |
+| Employer | 68.8% | 31.2% | 0.0% | 0.0% |
+| Occupation | 68.8% | 31.2% | 0.0% | 0.0% |
+
+Addresses, employers and occupations are mostly read correctly but often sent to a person, because they come from split boxes or letters. Real Meldezettel would show whether that caution can be reduced.
+
 ## Finding the page in a photo, 23 Dec 2026
 
 120 frames of papers never used before. "Found" means that more than 90% of the area is right.
