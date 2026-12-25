@@ -39,11 +39,41 @@ python -m scripts.evaluate_public pages PATH/frames test
 
 The part used for improving gave 81% right (98 documents), the unseen part 82%, so the rules were not fitted to the examples.
 
+### By field
+
+The same run, split by field. (Repeated on 25 Dec 2026 to get this split. The reading had not changed, and neither did the totals.)
+
+| Field | Values | Right, filled automatically | Right, person asked to check | Empty | Wrong, person warned | Wrong and not flagged |
+| --- | --- | --- | --- | --- | --- | --- |
+| Name | 105 | 0.0% | 66.7% | 5.7% | 27.6% | 0.0% |
+| Date of birth | 68 | 89.7% | 5.9% | 4.4% | 0.0% | 0.0% |
+| Document number | 105 | 65.7% | 16.2% | 8.6% | 9.5% | 0.0% |
+| Expiry date | 62 | 83.9% | 9.7% | 6.5% | 0.0% | 0.0% |
+
+Dates are safe: check digits prove them. Names from other countries are never filled in without a check, on purpose, and are the field to improve first.
+
 In 65 more cases the document contradicts itself: its coded lines have day and month of a date swapped, a flaw of the set. All 65 were flagged.
 
 Most wrong values are a lost accent in a name, or the letter O read as zero in a document number.
 
 **What "0 of 340" means:** by the usual rule of thumb (three divided by the number of values), the true share can still be close to 1%. It is a good sign, not a guarantee.
+
+### The same split for this project's own documents
+
+`python -m scripts.measure_scans 10`, 25 Dec 2026: 80 made-up customers in eight kinds of files, from PDF to bad phone photo. Easier than real life, but the only numbers there are for addresses and employers.
+
+| Field | Right, filled automatically | Right, person asked to check | Wrong or empty, person warned | Wrong and not flagged |
+| --- | --- | --- | --- | --- |
+| Name | 78.8% | 8.8% | 12.5% | 0.0% |
+| Date of birth | 98.8% | 1.2% | 0.0% | 0.0% |
+| Nationality | 98.8% | 0.0% | 1.2% | 0.0% |
+| Document number | 96.2% | 1.2% | 2.5% | 0.0% |
+| Expiry date | 96.2% | 3.8% | 0.0% | 0.0% |
+| Address | 72.5% | 25.0% | 2.5% | 0.0% |
+| Employer | 68.8% | 31.2% | 0.0% | 0.0% |
+| Occupation | 68.8% | 31.2% | 0.0% | 0.0% |
+
+Addresses, employers and occupations are mostly read correctly but often sent to a person, because they come from split boxes or letters. Real Meldezettel would show whether that caution can be reduced.
 
 ## Finding the page in a photo, 23 Dec 2026
 

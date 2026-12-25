@@ -2,7 +2,7 @@
 //
 // Reading documents is NOT done here: the cases come from recorded/readings.json,
 // written by the real service (backend/scripts/record_demo.py). What happens next
-// (edit, confirm, approve, export) repeats the rules of backend/app/main.py, and
+// (edit, confirm, approve, export) repeats the rules of backend/app/review.py and routes/, and
 // test/demo.test.js compares every answer with the service's own.
 import { checkFormat, cleanText } from '../src/validation.js'
 import { fillTemplate } from './docx.js'
@@ -67,11 +67,12 @@ export function createServer({ recorded, template, specs }) {
   }
 
   const routes = [
-    ['GET', /^\/session$/, () => answer({ user: USER, mode: 'demo' })],
+    ['GET', /^\/session$/, () => answer({ user: USER, roles: ['approver', 'auditor', 'reviewer'], mode: 'demo' })],
     ['GET', /^\/limits$/, () => answer(recorded.limits)],
     ['GET', /^\/cases$/, () => answer([...cases.values()].reverse().map((c) => ({
       id: c.id, customer_type: c.customer_type, documents: c.documents.length, status: c.status,
       flagged: c.fields.filter((f) => f.status === 'flagged').length, missing: c.fields.filter((f) => f.status === 'missing').length,
+      delete_on: null, // sample data, no deletion period
     })))],
     ['POST', /^\/cases$/, (_, form) => {
       const files = form.getAll('files')

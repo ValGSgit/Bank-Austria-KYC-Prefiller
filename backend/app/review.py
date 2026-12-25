@@ -57,7 +57,13 @@ def confirm_value(case: Case, field: FieldRecord, spec: dict, user: str) -> None
     field.status = Status.CHECKED
 
 
+class SecondPersonNeeded(Exception):
+    """Four-eyes rule: whoever worked on the case may not approve it."""
+
+
 def approve(case: Case, user: str) -> None:
     """The caller makes sure that nothing is open."""
+    if settings.FOUR_EYES and user in {entry.actor for entry in case.audit}:
+        raise SecondPersonNeeded("You worked on this case. Someone else has to approve it.")
     case.status = "approved"
     case.audit.append(AuditEntry(actor=user, action="approved"))

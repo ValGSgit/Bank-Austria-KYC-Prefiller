@@ -8,10 +8,11 @@ The project has not had an independent review. This page is meant to make one qu
 cd backend && pip install --require-hashes -r requirements.txt -r requirements-dev.txt && python -m scripts.get_ocr_model
 pytest
 python -m scripts.check_gateway        # the whole pilot setup with throwaway keys; needs OpenSSL 3.5 tools
+python -m scripts.check_production     # production mode with sign-in server, virus scanner and containers
 python -m scripts.fuzz_uploads 400     # damaged and hostile files against the reader
 ```
 
-Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encrypted-storage), the rules in [SECURITY.md](../SECURITY.md).
+Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encrypted-storage), production mode in [operations.md](operations.md), the rules in [SECURITY.md](../SECURITY.md).
 
 ## What is worth protecting
 
@@ -20,7 +21,7 @@ Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encr
 | Customer documents and values | Encrypted database; memory while reading | Theft of the file; a hostile document taking over the reader |
 | Master key | The bank's secret store; removed from the environment at start | Leak through logs, child processes, backups |
 | Correct values | Review and approval | A forged document or hidden text that looks fine |
-| Audit log | Chained entries in the case | Quiet changes by someone with database access |
+| Audit log | Chained entries in the case, checkpoints outside | Quiet changes by someone with database access, or with the server and the key |
 
 ## Where we would look first
 
@@ -28,7 +29,9 @@ Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encr
 2. `backend/app/auth.py`: sessions, the lock after five tries, the header against requests from other websites.
 3. `backend/app/crypto.py` and `store.py`: record header, binding of records to their place, key rotation.
 4. `backend/app/routes`: does every route check the session, the case state and the input?
-5. `deploy/nginx.conf`.
+5. `backend/app/sso.py`: the sign-in flow. Can a token, code or state be reused, swapped or forged?
+6. `backend/app/scan.py` and `reader/wire.py`, `reader/service.py`: two small protocols of our own making.
+7. `deploy/`: gateway, containers.
 
 ## What has been tried (23 Dec 2026)
 
@@ -40,6 +43,7 @@ Pilot mode is described in the [README](../README.md#pilot-mode-sign-in-and-encr
 | Gitleaks 8.28 | Files and full history | One hit, a dummy key in `tests/test_vault.py` |
 | pip-audit, npm audit | All dependencies, on every push | One known exception, explained in SECURITY.md |
 | `scripts.check_gateway` | Pilot setup end to end | All checks pass. It led to three fixes in the example gateway |
+| `scripts.check_production` (25 Dec 2026) | Production mode with a certified sign-in server, ClamAV, c-icap and both containers | All checks pass. It led to three fixes in the scanner connection |
 
 Semgrep could not load its rules in the test environment and was not used.
 
@@ -47,8 +51,8 @@ These are automatic tools run by the author. They find known patterns, not desig
 
 ## Known gaps
 
-- One role for everybody; whoever signs in sees all cases.
-- No malware scanner, no retention rules, no backups.
-- An old copy of the whole database can be put back unnoticed.
-- Someone in the network can lock a colleague out for 15 minutes with wrong passwords.
-- The reader shares the application's user account. It has no network access on Linux systems that allow it; otherwise the application logs a warning and a container has to provide that.
+- Single sign-on, virus scan and log collection were tested with stand-ins, not with the bank's systems.
+- Containers share the host's kernel. The images are not yet pinned to a base image by digest.
+- Checkpoints protect only what the log system has already collected; nobody but that system notices if they stop.
+- An approver and an auditor see all cases; there is no split by team or branch.
+- In a pilot with passwords, someone in the network can lock a colleague out for 15 minutes.

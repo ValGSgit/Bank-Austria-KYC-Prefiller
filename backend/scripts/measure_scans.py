@@ -18,7 +18,7 @@ import random
 import sys
 import tempfile
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -68,9 +68,12 @@ def as_file(pdf: bytes, seed: int, kind: tuple | float | None) -> tuple[bytes, s
     return (photo(pdf, seed, kind) if isinstance(kind, float) else scan(pdf, seed, *kind)), ".jpg"
 
 
-def measure(name: str, count: int) -> tuple[Counter, list[str], Counter, float]:
+OUTCOMES = ("right, automatic", "right, to check", "wrong, flagged", "WRONG, NOT FLAGGED")
+
+
+def measure(name: str, count: int) -> tuple[Counter, list[str], dict[str, Counter], float]:
     layout, kind = SETS[name]
-    r, groups, silent, fields_wrong = random.Random(name), Counter(), [], Counter()
+    r, groups, silent, by_field = random.Random(name), Counter(), [], defaultdict(Counter)
 
     def one(job):
         truth, images = job
@@ -91,23 +94,30 @@ def measure(name: str, count: int) -> tuple[Counter, list[str], Counter, float]:
             for fid, value in truth.items():
                 f = fields[fid]
                 ok, told = f.value == value, f.status.value != "auto"
-                groups["right, automatic" if ok and not told else "right, to check" if ok else "wrong, flagged" if told else "WRONG, NOT FLAGGED"] += 1
-                if not ok:
-                    fields_wrong[fid] += 1
+                outcome = "right, automatic" if ok and not told else "right, to check" if ok else "wrong, flagged" if told else "WRONG, NOT FLAGGED"
+                groups[outcome] += 1
+                by_field[fid][outcome] += 1
                 if not ok and not told:
                     silent.append(f"{fid}: {value!r} read as {f.value!r}")
-    return groups, silent, fields_wrong, (time.time() - started) / count
+    return groups, silent, by_field, (time.time() - started) / count
 
 
 if __name__ == "__main__":
+    all_fields: dict[str, Counter] = defaultdict(Counter)
     customers = int(sys.argv[1]) if len(sys.argv) > 1 else 40
     for name in (n for n in SETS if n.startswith(" ".join(sys.argv[2:]))):
         g, wrong, by_field, seconds = measure(name, customers)
+        for fid, tally in by_field.items():
+            all_fields[fid] += tally
         total = sum(g.values())
         print(f"\n{name}: {total} values from {customers} customers, {seconds:.1f} s per customer")
-        for k in ("right, automatic", "right, to check", "wrong, flagged", "WRONG, NOT FLAGGED"):
+        for k in OUTCOMES:
             print(f"  {k:20} {g[k]:4}  {100 * g[k] / total:5.1f}%")
-        print("  wrong by field:", dict(by_field.most_common()))
+        print("  wrong by field:", {fid: tally["wrong, flagged"] + tally["WRONG, NOT FLAGGED"] for fid, tally in by_field.items()})
         for line in wrong[:15]:
             print("   ", line)
         sys.stdout.flush()
+    print("\nBy field, all rows together")
+    for fid, tally in all_fields.items():
+        total = sum(tally.values())
+        print(f"  {fid:12} {total:4} values   " + "   ".join(f"{k} {100 * tally[k] / total:.1f}%" for k in OUTCOMES))

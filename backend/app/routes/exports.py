@@ -12,7 +12,7 @@ from ..export_pdf import fill_pdf, not_showable
 from ..inputs import spreadsheet_safe
 from ..models import AuditEntry, Case
 from ..state import store
-from .common import CaseId, User, found
+from .common import MAY_EXPORT, CaseId, User, found
 
 router = APIRouter(prefix="/api/cases")
 
@@ -27,7 +27,7 @@ def _export(case_id: str, user: str, kind: str) -> Case:
     return case
 
 
-@router.get("/{case_id}/export")
+@router.get("/{case_id}/export", dependencies=[MAY_EXPORT])
 def export(case_id: CaseId, user: User) -> dict:
     """Filled questionnaire as JSON, with the origin of every value and the audit log."""
     case = _export(case_id, user, "JSON")
@@ -42,7 +42,7 @@ def export(case_id: CaseId, user: User) -> dict:
     }
 
 
-@router.get("/{case_id}/export.csv")
+@router.get("/{case_id}/export.csv", dependencies=[MAY_EXPORT])
 def export_csv(case_id: CaseId, user: User) -> Response:
     """Questionnaire as CSV for Excel, with formula-like values neutralised."""
     case = _export(case_id, user, "CSV")
@@ -60,7 +60,7 @@ def export_csv(case_id: CaseId, user: User) -> Response:
     )
 
 
-@router.get("/{case_id}/export.docx")
+@router.get("/{case_id}/export.docx", dependencies=[MAY_EXPORT])
 def export_docx(case_id: CaseId, user: User) -> Response:
     """Questionnaire as an editable Word document, filled from the template."""
     if not (TEMPLATES / f"{found(store.get(case_id)).questionnaire}.docx").exists():
@@ -73,7 +73,7 @@ def export_docx(case_id: CaseId, user: User) -> Response:
     )
 
 
-@router.get("/{case_id}/export.pdf")
+@router.get("/{case_id}/export.pdf", dependencies=[MAY_EXPORT])
 def export_pdf(case_id: CaseId, user: User) -> Response:
     """Questionnaire as a PDF form whose fields stay editable."""
     case = found(store.get(case_id))

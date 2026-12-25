@@ -8,8 +8,8 @@
 - Requests that change something need the X-KYC header, which other websites
   cannot send (protection against cross-site request forgery).
 
-For production the bank's own single sign-on should replace this module; the
-rest of the application only uses `current_user`.
+With the bank's single sign-on (sso.py) the password part is off; sessions stay the same.
+The rest of the application only uses `current_person` and `needs`.
 """
 
 from __future__ import annotations
@@ -19,12 +19,15 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
+from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import HTTPException, Request, Response
+from fastapi import Depends, HTTPException, Request, Response
 
 from . import settings
+from .roles import ALL, Person
 
 COOKIE = "kyc_session"
 MAX_FAILURES, LOCK_SECONDS = 5, 15 * 60
@@ -43,7 +46,7 @@ def hash_password(password: str) -> str:
 class Sessions:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._open: dict[str, tuple[str, float, float]] = {}  # token hash -> user, started, last used
+        self._open: dict[str, tuple[Person, float, float]] = {}  # token hash -> person, started, last used
         self._failures: OrderedDict[str, list[float]] = OrderedDict()
         self._hashing = threading.BoundedSemaphore(2)  # Argon2 is costly on purpose; do not let it exhaust the server
 
@@ -68,25 +71,29 @@ class Sessions:
             return None
         if stored_hash is None:
             return None
-        token = secrets.token_urlsafe(32)
         with self._lock:
             self._failures.pop(user, None)
+        return self.open(Person(user, ALL))  # a pilot with a few people has no separate roles
+
+    def open(self, person: Person) -> str:
+        token, now = secrets.token_urlsafe(32), time.time()
+        with self._lock:
             self._open = {k: s for k, s in self._open.items() if now - s[2] < settings.SESSION_IDLE}
-            self._open[self._key(token)] = (user, now, now)
+            self._open[self._key(token)] = (person, now, now)
         return token
 
-    def user(self, token: str) -> str | None:
+    def person(self, token: str) -> Person | None:
         now, key = time.time(), self._key(token)
         with self._lock:
             session = self._open.get(key)
             if session is None:
                 return None
-            user, started, used = session
+            person, started, used = session
             if now - used > settings.SESSION_IDLE or now - started > settings.SESSION_MAX:
                 del self._open[key]
                 return None
-            self._open[key] = (user, started, now)
-            return user
+            self._open[key] = (person, started, now)
+            return person
 
     def sign_out(self, token: str) -> None:
         with self._lock:
@@ -102,13 +109,25 @@ def require_own_page(request: Request) -> None:
         raise HTTPException(403, "Request refused")
 
 
-def current_user(request: Request) -> str:
+def current_person(request: Request) -> Person:
     if settings.MODE == "demo":
-        return "Sample User"
-    user = sessions.user(request.cookies.get(COOKIE, ""))
-    if user is None:
+        return Person("Sample User", ALL)
+    person = sessions.person(request.cookies.get(COOKIE, ""))
+    if person is None:
         raise HTTPException(401, "Please sign in")
-    return user
+    return person
+
+
+def current_user(person: Annotated[Person, Depends(current_person)]) -> str:
+    return person.name
+
+
+def needs(*roles: str) -> Callable[[Person], None]:
+    """Dependency: the signed-in person has at least one of these roles."""
+    def check(person: Annotated[Person, Depends(current_person)]) -> None:
+        if not person.has(*roles):
+            raise HTTPException(403, "Your role does not allow this")
+    return check
 
 
 def set_cookie(response: Response, token: str) -> None:

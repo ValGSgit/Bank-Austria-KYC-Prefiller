@@ -15,12 +15,15 @@ const CHOICES = [
   ['Reading scans', 'Two free engines together', 'The new one finds and reads the lines, the old one reads them again. An earlier version did it the other way round: fine on my own samples, but only 6% right on pictures made by others.'],
   ['Letters from employers', 'Fixed rules', 'On 16 unseen letters the rules got 45 of 48 values, the best free language tool 26.'],
   ['Protected connection', 'NGINX', 'It ran the whole app over the post-quantum connection. Caddy did too, but uses more memory and cannot slow down password guessing by itself.'],
+  ['The bank’s sign-in', 'OpenID Connect', 'The standard most sign-in servers speak. Tested with a certified server, not yet with the bank’s.'],
+  ['Virus scan', 'ICAP', 'Lets the bank keep its own scanner. The test found that one server skips files over 5 MB and calls them clean. The app now notices and does not start.'],
+  ['Hostile documents', 'A container without a network', 'Whatever a document does in there, it finds no key, no data and no way out.'],
   ['PDF forms', 'pypdf', 'Free for use in a bank. The best-known alternative has a licence that does not fit.'],
 ]
 
 const GROUPS = {
   pipeline: 'Reading and filling in', reading: 'Scans, passports and hidden text', real_layouts: 'Real layouts, letters and phone photos', forms: 'The bank’s own form', api: 'Review, approval and export',
-  security: 'Uploads, input and access', vault: 'Encryption, sign-in and audit log', llm: 'Limits on a language model', tls_check: 'Connection check',
+  security: 'Uploads, input and access', vault: 'Encryption, sign-in and audit log', controls: 'Bank sign-in, roles, virus scan, deletion, checkpoints', llm: 'Limits on a language model', tls_check: 'Connection check',
 }
 const NOT_PROVEN = [
   ['Real documents', 'The public ID documents have invented people and were placed into photos by computer. Real ones have laminate, holograms and reflections.'],
@@ -28,6 +31,7 @@ const NOT_PROVEN = [
   ['Handwriting', 'Not supported.'],
   ['The bank’s own questionnaire', 'A tool now prepares a Word or PDF form in minutes. It still needs the bank’s version.'],
   ['A language model', 'A very small real one ran through the app and found nothing useful. Bigger ones could not be downloaded here. It stays switched off.'],
+  ['The bank’s own systems', 'Sign-in, virus scan and audit checkpoints work with real servers of the same kind. The bank’s own ones still have to be connected.'],
   ['An independent security review', 'Automatic tools found small problems, now fixed. A review by someone else is still needed before real customer data.'],
   ['Time saved', 'Nobody has measured it yet. The tab “Time it” does.'],
 ]

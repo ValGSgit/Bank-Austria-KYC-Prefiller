@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from pathlib import Path
 from typing import Annotated
@@ -11,16 +12,17 @@ from fastapi import Path as PathParam
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from .. import review, settings
+from .. import retention, review, settings
 from ..export_docx import TEMPLATES
 from ..inputs import InvalidValue
 from ..models import Case, Status
 from ..pipeline import load_questionnaire
 from ..pipeline.read import DocumentUnreadable
-from ..state import llm, store
-from ..uploads import validate_uploads
-from .common import OWN_PAGE, SIGNED_IN, CaseId, FieldId, User, found
+from ..state import llm, scanner, store
+from ..uploads import AcceptedFile, UploadRejected, validate_uploads
+from .common import MAY_APPROVE, MAY_EDIT, OWN_PAGE, SIGNED_IN, CaseId, FieldId, User, found
 
+log = logging.getLogger("kyc.scan")
 router = APIRouter(prefix="/api")
 
 
@@ -53,9 +55,19 @@ def list_cases() -> list[dict]:
             "status": c.status,
             "flagged": sum(f.status == Status.FLAGGED for f in c.fields),
             "missing": sum(f.status == Status.MISSING for f in c.fields),
+            "delete_on": retention.delete_on(c),
         }
         for c in store.all()
     ]
+
+
+def _stop_viruses(files: list[AcceptedFile], user: str) -> None:
+    if scanner is None:
+        return
+    for f in files:
+        if threat := scanner.threat(f.data):
+            log.warning("Virus scanner stopped an upload by %s: %s", user, threat)
+            raise UploadRejected(f.name, "was stopped by the virus scanner. Do not open it; tell your IT security.")
 
 
 def _open_case(customer_type: str, paths: list[Path], user: str) -> Case:
@@ -63,7 +75,7 @@ def _open_case(customer_type: str, paths: list[Path], user: str) -> Case:
     return store.add(case, images)
 
 
-@router.post("/cases", status_code=201, dependencies=OWN_PAGE)
+@router.post("/cases", status_code=201, dependencies=[*OWN_PAGE, MAY_EDIT])
 async def create_case(
     user: User,
     files: Annotated[list[UploadFile], File()],
@@ -72,6 +84,7 @@ async def create_case(
     if customer_type not in settings.CUSTOMER_TYPES:
         raise HTTPException(422, "Unknown customer type")
     accepted = await validate_uploads(files)
+    await run_in_threadpool(_stop_viruses, accepted, user)
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
         for f in accepted:
@@ -101,7 +114,7 @@ def page_image(
     return Response(image, media_type="image/jpeg")
 
 
-@router.patch("/cases/{case_id}/fields/{field_id}", dependencies=OWN_PAGE)
+@router.patch("/cases/{case_id}/fields/{field_id}", dependencies=[*OWN_PAGE, MAY_EDIT])
 def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate, user: User) -> Case:
     with store.edit(case_id) as entry:
         case = found(entry)
@@ -121,7 +134,7 @@ def update_field(case_id: CaseId, field_id: FieldId, body: FieldUpdate, user: Us
     return case
 
 
-@router.post("/cases/{case_id}/approve", dependencies=OWN_PAGE)
+@router.post("/cases/{case_id}/approve", dependencies=[*OWN_PAGE, MAY_APPROVE])
 def approve(case_id: CaseId, user: User) -> Case:
     with store.edit(case_id) as entry:
         case = found(entry)
@@ -129,5 +142,8 @@ def approve(case_id: CaseId, user: User) -> Case:
             raise HTTPException(409, "Case is already approved")
         if open_fields := case.unresolved():
             raise HTTPException(409, {"message": "Resolve all open fields first", "fields": [f.id for f in open_fields]})
-        review.approve(case, user)
+        try:
+            review.approve(case, user)
+        except review.SecondPersonNeeded as e:
+            raise HTTPException(409, str(e)) from e
     return case
