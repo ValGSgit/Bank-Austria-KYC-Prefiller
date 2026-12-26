@@ -17,7 +17,7 @@ Staff corrections are the measure of accuracy: each one becomes a golden test ca
 
 ## Reading documents
 
-`pipeline/read.py` starts `app/reader` as a separate process, which opens the files and returns rows of text with their position.
+`pipeline/read.py` starts `app/reader` as a separate process, or asks the reader's container in production. It opens the files and returns rows of text with their position.
 
 - **PDFs.** A PDF stores a form's labels and values as separate pieces, often one column after the other. The printed rows are rebuilt from character positions (PDFium). Each page is also read from its picture, to notice hidden or different text.
 - **Photos.** The four sides of the page are found, the page is laid flat and the light evened. The page is only cut out if its text lies inside the four sides; otherwise it was a bright part of a document, such as a portrait. Ordinary scans pass unchanged.
@@ -64,7 +64,7 @@ Statuses: `auto`, `flagged`, `missing`, `edited`, `checked`. Approval is refused
 
 ## Code
 
-`main.py` only puts the application together. `routes/` checks who asks and what was sent, `review.py` holds the rules of a review without anything about HTTP, `pipeline/` turns files into fields, and `reader/` is a program of its own.
+`main.py` only puts the application together. `routes/` checks who asks and what was sent, `review.py` holds the rules of a review without anything about HTTP, `pipeline/` turns files into fields, and `reader/` is a program of its own. `sso.py`, `scan.py` and `anchors.py` connect the bank's sign-in server, virus scanner and log system; `retention.py` deletes what is due and `upkeep.py` runs it every six hours. How the parts are deployed: [operations.md](operations.md).
 
 ## API
 
@@ -82,5 +82,4 @@ One SQLite file, every record encrypted (`crypto.py`, `store.py`). The interface
 
 - The bank's own questionnaire form (`scripts/import_form.py` prepares one; today a placeholder form is filled)
 - Writing back into the workflow tool
-- Single sign-on, malware scanning, retention rules (see SECURITY.md)
 - Reporting on the audit log (links to the KYC reporting use case)

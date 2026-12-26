@@ -8,6 +8,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -31,7 +32,15 @@ def limit_resources(seconds: int) -> None:
 
 
 def leave_network() -> bool:
-    """Give up all network access for good: a new network namespace has no connections. Linux only."""
+    """Give up all network access for good: a new network namespace has no connections. Linux only.
+
+    In a container started without a network there is nothing left to give up.
+    """
+    try:
+        if [name for _, name in socket.if_nameindex()] == ["lo"]:
+            return True
+    except (OSError, AttributeError):
+        pass
     new_user, new_network = 0x10000000, 0x40000000
     try:
         libc = ctypes.CDLL(None, use_errno=True)

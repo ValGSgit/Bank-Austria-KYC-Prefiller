@@ -12,6 +12,7 @@ from app import settings
 from app.pipeline import read, run_pipeline
 from app.pipeline.mrz import Zone, read_zone, same_name
 from app.pipeline.read import DocumentUnreadable, Line, read_documents
+from app.reader import job
 from scripts.make_samples import FONT, form_pdf, scan, zone
 
 TODAY = date(2026, 12, 22)
@@ -195,8 +196,8 @@ def test_reader_gets_no_secrets_and_stops_in_time(tmp_path, monkeypatch):
             seen["killed"] = "yes"
 
     monkeypatch.setenv("KYC_DATABASE", "secret-place")
-    monkeypatch.setattr(read.subprocess, "Popen", Hanging)
-    monkeypatch.setattr(read.os, "killpg", lambda *_: None)
+    monkeypatch.setattr(job.subprocess, "Popen", Hanging)
+    monkeypatch.setattr(job.os, "killpg", lambda *_: None)
     with pytest.raises(DocumentUnreadable, match="too long"):
         read_documents([save(tmp_path, "p.pdf", form_pdf(PASSPORT))])
     assert seen["killed"] and not [k for k in seen if k.startswith("KYC")]

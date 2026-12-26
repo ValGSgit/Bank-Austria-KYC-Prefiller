@@ -18,7 +18,7 @@ Prototype for the Bank Austria × 42 Vienna use case **KYC questionnaire pre-fil
 | 5 Review | Staff | "Needs attention" first, source line highlighted, inline format checks, form preview. |
 | 6 Approve and export | Staff | Only possible with nothing open. Export as an editable Word or PDF form, CSV, or JSON with the origin of every value and the audit log. |
 
-Architecture and data model: [docs/architecture.md](docs/architecture.md) · API: [docs/api.md](docs/api.md) · Security: [SECURITY.md](SECURITY.md)
+Architecture and data model: [docs/architecture.md](docs/architecture.md) · API: [docs/api.md](docs/api.md) · Security: [SECURITY.md](SECURITY.md) · Operations: [docs/operations.md](docs/operations.md) · Roadmap: [docs/roadmap.md](docs/roadmap.md)
 
 ## Run it locally
 
@@ -63,6 +63,12 @@ uvicorn app.main:app --no-access-log          # behind the bank's gateway, HTTPS
 Put the gateway from [deploy/nginx.conf](deploy/nginx.conf) in front, then check its post-quantum key exchange with `python -m scripts.check_tls kyc.bank.example`. `python -m scripts.check_gateway` runs the whole pilot setup with throwaway keys and goes through a case over that connection. To change the master key, stop the app, make a backup and run `python -m scripts.rotate_key`.
 
 Losing the master key means losing the data. Read [SECURITY.md](SECURITY.md) before using real documents.
+
+### Production mode: the bank's sign-in, virus scan, containers, deletion
+
+`KYC_MODE=production` adds single sign-on with roles, a virus scan of every upload, the reader in a container without a network, automatic deletion, and checkpoints of the audit log for the bank's log system. It refuses to start if one of them is missing. Setup, backup and restore: [docs/operations.md](docs/operations.md). `python -m scripts.check_production` runs all of it with real services and made-up data.
+
+It is not cleared for real customer data: an independent security review is still missing ([SECURITY.md](SECURITY.md#not-done-yet-required-before-real-data)).
 
 ### Language model (optional)
 
@@ -144,11 +150,13 @@ backend/
   app/main.py             puts the application together, security headers
   app/routes/             REST API: sign-in, cases, exports
   app/review.py           the rules of a review: edit, confirm, approve, audit entries
-  app/state.py            the store and the optional language model
+  app/state.py            the store and the bank's services that are configured
   app/limits.py           stops oversized requests while they arrive
   app/uploads.py          upload validation
   app/reader/             opens documents, prepares photos, runs OCR (separate process)
-  app/auth.py             sign-in for the pilot
+  app/auth.py             sessions, sign-in for the pilot; sso.py the bank's single sign-on; roles.py who may do what
+  app/scan.py             the bank's virus scanner
+  app/anchors.py          checkpoints of the audit log for a place outside; retention.py deletes what is due
   app/crypto.py           encryption and the audit chain
   app/store.py            encrypted case store (SQLite)
   app/inputs.py           field value validation and cleaning
@@ -167,13 +175,13 @@ frontend/
   src/views/              case list and intake, review screen
   src/components/         document viewer, enlarged line, form preview, activity log
 shared/                   format cases that both test suites run
-deploy/                   example gateway configuration
-docs/                     architecture, API, accuracy on public pictures, decision records
+deploy/                   gateway example, both container images and how they are locked down
+docs/                     architecture, API, operations, roadmap, accuracy on public pictures, decision records
 ```
 
 ## Project status
 
-MVP scaffold ahead of the use-case work, which starts after onboarding in early 2027. Open questions that will change the code are listed in [CLAUDE.md](CLAUDE.md#open-questions-that-change-the-code). Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Working prototype ahead of the use-case work, which starts after onboarding in early 2027. Open questions that will change the code are listed in [CLAUDE.md](CLAUDE.md#open-questions-that-change-the-code). Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - Project hub (requirements, sprint plan): https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXXYkD (private; ask the maintainer for access)
 - Interface design: https://claude.ai/artifact/PNEDaGkK2xbEeqBSBo2ixS (private; ask the maintainer for access)

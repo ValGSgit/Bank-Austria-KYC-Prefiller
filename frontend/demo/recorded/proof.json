@@ -1,5 +1,5 @@
 {
- "date": "23.12.2026",
+ "date": "25.12.2026",
  "tests": {
   "api": [
    {
@@ -64,6 +64,252 @@
    },
    {
     "name": "Every export is on record",
+    "passed": true
+   }
+  ],
+  "controls": [
+   {
+    "name": "Each role can do its part only[reviewer-201-200-403-409]",
+    "passed": true
+   },
+   {
+    "name": "Each role can do its part only[approver-403-403-409-409]",
+    "passed": true
+   },
+   {
+    "name": "Each role can do its part only[auditor-403-403-403-403]",
+    "passed": true
+   },
+   {
+    "name": "Four eyes",
+    "passed": true
+   },
+   {
+    "name": "Sign in with the bank",
+    "passed": true
+   },
+   {
+    "name": "Tokens meant for something else are refused[change0]",
+    "passed": true
+   },
+   {
+    "name": "Tokens meant for something else are refused[change1]",
+    "passed": true
+   },
+   {
+    "name": "Tokens meant for something else are refused[change2]",
+    "passed": true
+   },
+   {
+    "name": "Tokens meant for something else are refused[change3]",
+    "passed": true
+   },
+   {
+    "name": "Tokens meant for something else are refused[change4]",
+    "passed": true
+   },
+   {
+    "name": "Forged signatures are refused",
+    "passed": true
+   },
+   {
+    "name": "Without a role there is no session",
+    "passed": true
+   },
+   {
+    "name": "An answer works once and in one browser",
+    "passed": true
+   },
+   {
+    "name": "New keys of the bank are found but not looked up all the time",
+    "passed": true
+   },
+   {
+    "name": "Sign in never leads to another website[https://evil.example]",
+    "passed": true
+   },
+   {
+    "name": "Sign in never leads to another website[//evil.example]",
+    "passed": true
+   },
+   {
+    "name": "Sign in never leads to another website[/\\\\evil.example]",
+    "passed": true
+   },
+   {
+    "name": "Sign in never leads to another website[/api/session]",
+    "passed": true
+   },
+   {
+    "name": "Sso insists on encryption",
+    "passed": true
+   },
+   {
+    "name": "Elliptic keys work",
+    "passed": true
+   },
+   {
+    "name": "Infected uploads are refused and nothing is stored",
+    "passed": true
+   },
+   {
+    "name": "Without a clear answer nothing is accepted[INSTREAM size limit exceeded. ERROR\\x00]",
+    "passed": true
+   },
+   {
+    "name": "Without a clear answer nothing is accepted[stream: O]",
+    "passed": true
+   },
+   {
+    "name": "Without a clear answer nothing is accepted[]",
+    "passed": true
+   },
+   {
+    "name": "Without a clear answer nothing is accepted[something else\\x00]",
+    "passed": true
+   },
+   {
+    "name": "A scanner that is not there or useless stops the start",
+    "passed": true
+   },
+   {
+    "name": "Icap answers",
+    "passed": true
+   },
+   {
+    "name": "Unsafe or unclear scanner addresses[icap://scanner.bank.example/avscan]",
+    "passed": true
+   },
+   {
+    "name": "Unsafe or unclear scanner addresses[http://x/y]",
+    "passed": true
+   },
+   {
+    "name": "Unsafe or unclear scanner addresses[clamd:]",
+    "passed": true
+   },
+   {
+    "name": "Unsafe or unclear scanner addresses[clamd://host/x]",
+    "passed": true
+   },
+   {
+    "name": "Unsafe or unclear scanner addresses[icaps://host]",
+    "passed": true
+   },
+   {
+    "name": "The service reads like the process",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\xff\\xff\\xff\\xff]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00\\x02{}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00a{\"about\": {\"language\": \"deu\", \"max pages\": 3, \"seconds\": 20}, \"files\": [[\"../../etc/passwd\", 1]]}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00W{\"about\": {\"language\": \"deu\", \"max pages\": 3, \"seconds\": 20}, \"files\": [[\"a.pdf\", -1]]}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00b{\"about\": {\"language\": \"deu\", \"max pages\": 3, \"seconds\": 20}, \"files\": [[\"a.pdf\", 1000000000000]]}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00d{\"about\": {\"language\": \"deu\", \"max pages\": 3, \"seconds\": 20}, \"files\": [[\"a.pdf\", 1], [\"a.pdf\", 1]]}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00Q{\"about\": {\"language\": \"deu --help\", \"max pages\": 3, \"seconds\": 20}, \"files\": []}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00O{\"about\": {\"language\": \"deu\", \"max pages\": 3, \"seconds\": 1000000}, \"files\": []}]",
+    "passed": true
+   },
+   {
+    "name": "The service refuses strange requests and goes on[\\x00\\x00\\x00\\x1a{\"about\": [], \"files\": []}]",
+    "passed": true
+   },
+   {
+    "name": "The application does not trust the service",
+    "passed": true
+   },
+   {
+    "name": "What is due is deleted and nothing else",
+    "passed": true
+   },
+   {
+    "name": "Numbers of deleted cases are not used again",
+    "passed": true
+   },
+   {
+    "name": "A case somebody works on meanwhile stays",
+    "passed": true
+   },
+   {
+    "name": "Stored model answers go as well",
+    "passed": true
+   },
+   {
+    "name": "Without periods nothing is deleted",
+    "passed": true
+   },
+   {
+    "name": "Every change leaves a checkpoint without customer data",
+    "passed": true
+   },
+   {
+    "name": "History written anew with the key is found",
+    "passed": true
+   },
+   {
+    "name": "A changed value without an entry is found",
+    "passed": true
+   },
+   {
+    "name": "An old copy put back and missing cases are found",
+    "passed": true
+   },
+   {
+    "name": "Missing and double checkpoints",
+    "passed": true
+   },
+   {
+    "name": "Checkpoints go on after a new key",
+    "passed": true
+   },
+   {
+    "name": "No changes while checkpoints cannot be written",
+    "passed": true
+   },
+   {
+    "name": "Checkpoints can be switched on later",
+    "passed": true
+   },
+   {
+    "name": "Backup is tested and encrypted",
+    "passed": true
+   },
+   {
+    "name": "Production refuses to start with gaps",
+    "passed": true
+   },
+   {
+    "name": "Deletion day is shown",
+    "passed": true
+   },
+   {
+    "name": "Restore drill",
     "passed": true
    }
   ],

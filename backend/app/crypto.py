@@ -54,6 +54,7 @@ class Vault:
             raise ValueError("KYC_MASTER_KEY is not valid base64") from e
         if len(master) != 32:
             raise ValueError("KYC_MASTER_KEY must be 32 random bytes; create one with: python -m scripts.new_key")
+        self.deployment = deployment
         self._data = AESGCM(self._derive(master, deployment, "data"))
         self._audit = self._derive(master, deployment, "audit")
         self.key_id = self._derive(master, deployment, "id")[:KEY_ID]  # not secret; says nothing about the key

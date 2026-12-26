@@ -122,6 +122,7 @@ def _outcomes(case: tuple[list[Path], dict]) -> list[tuple[str, str, str]]:
 
 def evaluate_ids(root: Path, part: str = "valid", count: str = "10") -> None:
     total, examples = Counter(), defaultdict(list)
+    by_field: dict[str, Counter] = defaultdict(Counter)
     for kind, cases in _cases(root, part, int(count)).items():
         with ThreadPoolExecutor(2) as pool:
             found = [o for outcomes in pool.map(_outcomes, cases) for o in outcomes]
@@ -130,7 +131,10 @@ def evaluate_ids(root: Path, part: str = "valid", count: str = "10") -> None:
         _print_row(KINDS[kind], tally)
         for field, outcome, detail in found:
             examples[f"{outcome}, {field}"].append(detail)
+            by_field[field][outcome.partition(":")[0]] += 1
     _print_row("All", total)
+    for field, tally in by_field.items():
+        _print_row(f"  {field}", tally)
     for title, details in sorted(examples.items()):
         if not title.startswith(("right", "contradiction, flagged")):
             print(f"\n{title}: {len(details)}", *details[:4], sep="\n    ")

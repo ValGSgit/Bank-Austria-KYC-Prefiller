@@ -90,3 +90,36 @@ jobs:
           pip install --require-hashes -r requirements.txt
           python -m scripts.get_ocr_model
           python -m scripts.check_gateway --nginx "$RUNNER_TEMP/tls/bin/nginx" --openssl "$RUNNER_TEMP/tls/bin/openssl" --curl "$RUNNER_TEMP/tls/bin/curl"
+
+  # Production mode with a real sign-in server, virus scanner and both containers with their restrictions.
+  production:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch yet.
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init --object-format=sha256 -q .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q --detach FETCH_HEAD
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Virus scanner and ICAP server
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clamav-daemon c-icap libc-icap-mod-virus-scan
+          # Ubuntu's profile allows ClamAV its usual folders only; this check keeps everything in a temporary one.
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.clamd || true
+      - run: npm ci
+        working-directory: frontend
+      - run: |
+          pip install --require-hashes -r requirements.txt
+          python -m scripts.get_ocr_model
+        working-directory: backend
+      - run: docker build -q -f deploy/reader.Dockerfile -t kyc-reader . && docker build -q -f deploy/app.Dockerfile -t kyc-app .
+      - run: python -m scripts.check_production
+        working-directory: backend

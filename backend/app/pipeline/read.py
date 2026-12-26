@@ -8,12 +8,8 @@ from __future__ import annotations
 
 import difflib
 import logging
-import os
 import re
 import shutil
-import signal
-import subprocess
-import sys
 import tempfile
 import threading
 import unicodedata
@@ -25,6 +21,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import settings
+from ..reader import job, service, wire
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +48,6 @@ REASONS = {
 
 MAX_RESULT, MAX_IMAGE = 32 * 1024 * 1024, 8 * 1024 * 1024  # bytes accepted from the reader: all text, one page image
 MAX_LINE = 500  # characters
-BACKEND = Path(__file__).resolve().parents[2]
 _slots = threading.BoundedSemaphore(2)  # documents of at most two cases are read at the same time
 
 
@@ -59,6 +55,10 @@ class DocumentUnreadable(Exception):
     def __init__(self, name: str, reason: str):
         super().__init__(f"{name}: {REASONS[reason]}")
         self.name, self.reason = name, reason
+
+
+class ReaderUnavailable(Exception):
+    """The reader's container does not answer. Nothing is wrong with the documents."""
 
 
 Box = tuple[float, float, float, float]  # left, top, right, bottom, as shares of the page
@@ -182,23 +182,16 @@ class _Answer(BaseModel):
 
 
 def _run_reader(folder: Path) -> list[_Result] | None:
-    """None if the process crashed. Its environment holds nothing but the search path."""
-    command = [sys.executable, "-m", "app.reader", str(folder), settings.OCR_LANGUAGE,
-               str(settings.MAX_PDF_PAGES), str(settings.READ_TIMEOUT)]
-    env = {k: os.environ[k] for k in ("PATH", "TESSDATA_PREFIX", "SYSTEMROOT", "LD_LIBRARY_PATH") if k in os.environ}
-    result = folder / "result.json"  # a file, not a pipe: its size is limited in the reader and checked here
-    with _slots, result.open("wb") as output:
-        process = subprocess.Popen(command, cwd=BACKEND, env={**env, "OMP_THREAD_LIMIT": "1"}, stdin=subprocess.DEVNULL,
-                                   stdout=output, stderr=subprocess.DEVNULL, start_new_session=True)
-        try:
-            process.communicate(timeout=settings.READ_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            if hasattr(os, "killpg"):
-                os.killpg(process.pid, signal.SIGKILL)  # Tesseract as well
-            process.kill()
-            process.communicate()
-            raise
-    if process.returncode != 0 or result.stat().st_size > MAX_RESULT:
+    """None if the process crashed."""
+    if settings.READER_SOCKET:
+        status = _ask_container(folder)
+    else:
+        with _slots:
+            status = job.run(folder, settings.OCR_LANGUAGE, settings.MAX_PDF_PAGES, settings.READ_TIMEOUT)
+    if status == "timeout":
+        raise DocumentUnreadable("The upload", "timeout")
+    result = folder / "result.json"
+    if status != "ok" or not result.is_file() or result.stat().st_size > MAX_RESULT:
         return None
     try:
         answer = _Answer.model_validate_json(result.read_bytes())
@@ -209,6 +202,19 @@ def _run_reader(folder: Path) -> list[_Result] | None:
     return answer.files
 
 
+def _ask_container(folder: Path) -> str:
+    files = {f.name: f.read_bytes() for f in sorted((folder / "in").iterdir())}
+    try:
+        status, answer = service.ask(settings.READER_SOCKET, files, settings.OCR_LANGUAGE, settings.MAX_PDF_PAGES, settings.READ_TIMEOUT)
+    except TimeoutError:
+        return "timeout"
+    except (OSError, wire.BadMessage) as e:
+        raise ReaderUnavailable(f"{type(e).__name__}: {e}") from e
+    for name, data in answer.items():  # wire.py lets no folders into the names
+        (folder if name == "result.json" else folder / "out").joinpath(name).write_bytes(data)
+    return status
+
+
 def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -216,10 +222,7 @@ def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
         (folder / "out").mkdir()
         for i, path in enumerate(paths):
             shutil.copyfile(path, folder / "in" / f"{i:03d}{path.suffix.lower()}")
-        try:
-            results = _run_reader(folder)
-        except subprocess.TimeoutExpired as e:
-            raise DocumentUnreadable("The upload", "timeout") from e
+        results = _run_reader(folder)
         if results is None or len(results) != len(paths):
             if len(paths) == 1:
                 raise DocumentUnreadable(paths[0].name, "crashed")
@@ -229,7 +232,7 @@ def _open_files(paths: list[Path]) -> list[tuple[list[_Page], list[bytes]]]:
             if result.error:
                 raise DocumentUnreadable(path.name, result.error if result.error in REASONS else "crashed")
             files = [folder / "out" / f"{i}-{p}.jpg" for p in range(1, len(result.pages) + 1)]
-            if any(f.is_symlink() or f.stat().st_size > MAX_IMAGE for f in files):
+            if any(f.is_symlink() or not f.is_file() or f.stat().st_size > MAX_IMAGE for f in files):
                 raise DocumentUnreadable(path.name, "crashed")
             images = [f.read_bytes() for f in files]
             if not all(image.startswith(b"\xff\xd8\xff") for image in images):

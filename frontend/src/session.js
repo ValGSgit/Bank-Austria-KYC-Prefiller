@@ -1,7 +1,10 @@
 import { reactive } from 'vue'
 import { api } from './api.js'
 
-export const session = reactive({ user: null, mode: null, known: false })
+export const session = reactive({ user: null, roles: [], mode: null, known: false })
+
+// Only decides what is shown. The service checks every request itself.
+export const may = (...roles) => roles.some((r) => session.roles.includes(r))
 
 export async function loadSession() {
   if (session.known) return
@@ -18,6 +21,8 @@ export async function signIn(user, password) {
 }
 
 export async function signOut() {
-  await api.signOut()
+  const { continue_at: elsewhere } = await api.signOut()
   session.user = null
+  if (elsewhere) window.location.assign(elsewhere) // the bank's sign-in server ends its session as well
+  return Boolean(elsewhere)
 }

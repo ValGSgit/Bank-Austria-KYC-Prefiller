@@ -184,7 +184,8 @@ def sign_in(client, user="Vera", password=PASSWORD):
 
 
 def test_every_route_needs_a_session(pilot):
-    open_routes = {("POST", "/api/session"), ("DELETE", "/api/session")}
+    open_routes = {("POST", "/api/session"), ("DELETE", "/api/session"), ("GET", "/api/session/method"),
+                   ("GET", "/api/session/sso"), ("GET", "/api/session/sso/callback")}
     for route in app.routes:
         path = getattr(route, "path", "")
         for method in getattr(route, "methods", None) or ():

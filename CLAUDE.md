@@ -27,6 +27,11 @@ Project hub with everything else: https://claude.ai/artifact/Lt4W2Pyv2FcaD9XPHXX
 - **Values read from sentences, or put together from several boxes of a scan, always carry a `note`,** so a person checks them.
 - **A language model must beat the rules** in `python -m scripts.compare_models` before it is switched on.
 - **The demo page must answer like the service.** `frontend/demo/server.js` repeats the review rules. After changing them in `review.py`, `routes/`, `inputs.py` or the reading, run `python -m scripts.record_demo` and `npm test`.
+- **Production mode must refuse to start with a gap** (`settings.production_gaps`). A scanner, reader or checkpoint file that does not answer means refusing, never skipping.
+- **Every route declares who may use it** (`routes/common.py`). The screen hides what a role may not do; the API decides.
+- **The reader's container gets nothing it does not need:** no network, no setting of ours, no import from the rest of the app. Everything over its socket goes through `reader/wire.py`.
+- **Checkpoints hold no customer data,** and every new way to change a case must write one (`CaseStore._writing`).
+- After changing `sso.py`, `scan.py`, `reader/` or `deploy/`, run `python -m scripts.check_production`.
 - See SECURITY.md for the full rule set and what is still missing before real data.
 
 ## Commands
@@ -45,7 +50,9 @@ Python 3.13, FastAPI, Pydantic 2, pypdfium2, PP-OCRv6 (ONNX Runtime, SciPy) and 
 
 - Which documents and questionnaire version does the bank use? (Replace `private_customer_v1.json` and the samples.)
 - May Tesseract run on the bank's servers? Is there hardware for a local language model, and is one allowed at all?
-- Which single sign-on should replace `auth.py`?
+- Which sign-in server, virus scanner and log system does the bank use? (OpenID Connect, ICAP and a line file are ready.)
+- Which roles, four-eyes rule and deletion periods does it want?
+- Private customers only, or companies too? Today only private ones.
 - Must the output be a Word file, a PDF form or a form in the workflow tool? (Word and PDF export exist; `scripts/import_form.py` prepares the bank's file.)
 - May a case with an expired ID be approved once staff confirm the date? Today it may.
 - Is a Power Automate or Power Apps front end required instead of the Vue screen?

@@ -14,7 +14,8 @@ Every library used here is public, and anyone can read this code. Neither is a w
 - **Bound to one installation.** Working keys are derived (HKDF) from the master key and `KYC_DEPLOYMENT`. The same software elsewhere, or a copy with another key, cannot open or fake the data.
 - **Bound to one place.** Each record's table and id are authenticated, so records cannot be swapped or altered unnoticed.
 - **Audit chain.** Every audit entry carries an HMAC over itself and the entry before it. Changing, removing or reordering entries stops the case from opening.
-- **Limits of this.** Whoever holds the running server and its key can read the data. Restoring an old copy of the whole database is not detected.
+- **Checkpoints outside.** Somebody with the server and the key could write a new, valid history. In production every change therefore also leaves a line that the bank's log system keeps, and `python -m scripts.check_audit` compares: rewritten history, changed values, cases that disappeared and old copies of the database are found ([decision 0012](docs/decisions/0012-records-that-can-be-checked.md)).
+- **Limits of this.** Whoever holds the running server and its key can read the data. Checkpoints protect only what the log system has already collected.
 
 Demo mode keeps everything in memory under a random key and is for sample documents only. API responses carry `Cache-Control: no-store`. `.gitignore` blocks databases, keys, `uploads/` and `real-data/`.
 
@@ -26,7 +27,7 @@ Each record names its method and key (`KYC`, method number, key id), and this he
 
 ## Quantum computers
 
-- **Stored data** uses only symmetric methods with 256-bit keys (AES-256, HMAC-SHA-256). They are considered safe against quantum computers. The post-quantum standards FIPS 203, 204 and 205 replace public-key methods, and the application contains none.
+- **Stored data** uses only symmetric methods with 256-bit keys (AES-256, HMAC-SHA-256). They are considered safe against quantum computers. The post-quantum standards FIPS 203, 204 and 205 replace public-key methods. The application uses one only to check the short-lived tokens of the bank's sign-in server.
 - **Connections** depend on the gateway. Recorded HTTPS traffic could be decrypted years later if it used only classical key exchange. `deploy/nginx.conf` allows only the hybrid X25519MLKEM768 (RFC 10024), and `python -m scripts.check_tls <host>` tests any server for it.
 - **Outside this project:** certificates and the bank's single sign-on still use classical signatures. They are not at risk from recording today's traffic and are the bank's to migrate.
 
@@ -34,7 +35,11 @@ No certification is claimed. On 23 Dec 2026 a complete case went through NGINX 1
 
 ## Opening documents
 
-PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input and limited in size. Before opening a file it gives up network access for good (Linux; where the system does not allow that, the application logs a warning). It still runs under the same account, so production should give it its own container.
+PDF and image parsers are where a hostile file could do harm. They run in a separate process (`app/reader`) that gets no key, no database path and no other settings, with limits on memory, CPU time, file size and total time. What it returns is checked like user input and limited in size. Before opening a file it gives up network access for good (Linux; where the system does not allow that, the application logs a warning).
+
+In production the reader runs alone in a container (`deploy/reader.Dockerfile`, `deploy/compose.yaml`): no network at all, no key, no database, read-only files, an account without privileges, and limits on memory, processor and number of processes. The application reaches it through a Unix socket and trusts its answers as little as before. In a pilot without containers it is a process under the same account.
+
+Before anything opens a document, the bank's **virus scanner** checks it (ICAP over TLS, or ClamAV on the same machine). Without a clear answer the upload is refused, and the application does not start with a scanner that misses the test file ([decision 0011](docs/decisions/0011-scan-then-isolate.md)).
 
 - **Hidden text.** A PDF can store other text than it shows. Every page is also read from its picture; a value the picture does not show is flagged.
 - **Damaged files.** `python -m scripts.fuzz_uploads` feeds damaged and hostile files to the reader; each must be read or refused with a clear reason.
@@ -48,7 +53,21 @@ PDF and image parsers are where a hostile file could do harm. They run in a sepa
 - Requests that change something need a header other websites cannot send.
 - Every route needs a session; a test walks all routes to make sure.
 
-This is for a pilot with a few people. Production should use the bank's own single sign-on.
+This is for a pilot with a few people.
+
+## Sign-in (production)
+
+- The bank's single sign-on over OpenID Connect, with authorization code and PKCE. The password sign-in is off ([decision 0010](docs/decisions/0010-single-sign-on.md)).
+- Tokens must be signed by the bank's server with a public-key method from a fixed list, and be meant for this application and this attempt. Each attempt works once, for ten minutes, in the browser that began it.
+- Three roles from the token: reviewer, approver, auditor. The API checks them on every request; the screen only hides what is not allowed. Without a role there is no access.
+- Optional four-eyes rule: whoever worked on a case cannot approve it.
+- Sessions work as in the pilot. A role taken away at the bank takes effect after eight hours at most.
+
+## Deletion
+
+- Cases are deleted a set number of days after their last export, or after their last change if never exported. Page images and stored model answers go too.
+- What remains is an encrypted note with case number, time and reason. Numbers are never used again.
+- Production refuses to start without both periods. Backups need a limit of their own.
 
 ## Language model (off by default)
 
@@ -104,9 +123,9 @@ Implemented in `backend/app/inputs.py`; formats are set per field in `backend/ap
 
 ## Not done yet (required before real data)
 
-- The bank's single sign-on and roles.
-- Malware scanning with the bank's scanner.
-- The reader in its own container.
-- Retention and deletion rules, and backups.
+- **An independent penetration test and the bank's own security review.** [docs/security-review.md](docs/security-review.md) is prepared for it. Everything on this page was tested by its author only.
+- Connecting the bank's real sign-in server, virus scanner and log system. All three were tested with stand-ins that speak the same standards.
+- The bank's decisions: roles, four-eyes rule, deletion periods, how long backups are kept.
+- The restore drill in the bank's environment ([docs/operations.md](docs/operations.md#backup-and-restore)).
 - HTTPS and rate limits as in `deploy/nginx.conf`, confirmed on the bank's own server with `scripts.check_tls`.
-- A penetration test and the bank's own security review. [docs/security-review.md](docs/security-review.md) is prepared for it.
+- Deleting a single case on request, for example when the wrong documents were uploaded.

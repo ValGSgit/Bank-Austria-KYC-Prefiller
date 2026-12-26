@@ -92,5 +92,9 @@ class Case(BaseModel):
     warnings: list[str] = []   # about whole documents, e.g. one that was not recognised
     audit: list[AuditEntry] = []
 
+    @property
+    def exported(self) -> bool:
+        return any(entry.action == "exported" for entry in self.audit)
+
     def unresolved(self) -> list[FieldRecord]:
         return [f for f in self.fields if f.status in (Status.FLAGGED, Status.MISSING)]

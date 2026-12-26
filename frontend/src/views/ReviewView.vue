@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '../api.js'
+import { may } from '../session.js'
 import { checkFormat } from '../validation.js'
 import { STATUS_LABEL, originText, plural, readFrom } from '../wording.js'
 import ActivityLog from '../components/ActivityLog.vue'
@@ -64,7 +65,10 @@ const counts = computed(() => ({
   ready: fields.value.length - openFields.value.length,
 }))
 const rejected = computed(() => Object.keys(fieldErrors.value).length)
-const canApprove = computed(() => !approved.value && counts.value.open === 0 && !rejected.value)
+const mayEdit = may('reviewer')
+const mayApprove = may('approver')
+const mayExport = may('reviewer', 'approver')
+const complete = computed(() => !approved.value && counts.value.open === 0 && !rejected.value)
 
 const sections = computed(() => {
   const names = [...new Set([...SECTION_ORDER, ...fields.value.map((f) => f.section)])]
@@ -145,7 +149,7 @@ async function onCheck(field) {
 
 function onApprove() {
   if (approved.value) return
-  if (canApprove.value) confirming.value = true
+  if (complete.value) confirming.value = true
   else goToOpen(null)
 }
 
@@ -199,9 +203,11 @@ async function confirmApprove() {
           {{ f.label }}<span class="count">{{ f.count }}</span>
         </button>
       </div>
-      <div v-if="!approved" class="actions">
-        <button :class="['btn next', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
-        <button v-if="canApprove" class="btn btn-primary" @click="onApprove">Approve</button>
+      <p v-if="!approved && !mayEdit && !complete" class="muted">Reviewers still have to resolve {{ plural(counts.open, 'field') }}.</p>
+      <p v-else-if="!approved && !mayApprove && complete" class="muted">Everything is resolved. An approver has to approve the case.</p>
+      <div v-else-if="!approved" class="actions">
+        <button v-if="mayEdit" :class="['btn next', counts.open ? '' : 'btn-quiet']" @click="goToOpen(selectedId)">Next open field</button>
+        <button v-if="complete" class="btn btn-primary" @click="onApprove">Approve</button>
         <button v-else-if="rejected" class="btn btn-dark" @click="onApprove">Correct {{ plural(rejected, 'rejected value') }}</button>
         <button v-else class="btn btn-dark" @click="onApprove">Resolve {{ plural(counts.open, 'open field') }}</button>
       </div>
@@ -220,7 +226,7 @@ async function confirmApprove() {
 
     <div v-if="approved" role="status" class="alert alert-ok approved-bar">
       <span><strong>Approved and locked.</strong> The filled questionnaire and its audit log are ready.</span>
-      <span class="links">
+      <span v-if="mayExport" class="links">
         <button v-if="forms.includes('docx')" class="link" @click="download(api.exportWord)">Download Word form</button>
         <button v-if="forms.includes('pdf')" class="link" @click="download(api.exportPdf)">Download PDF form</button>
         <button class="link" @click="download(api.exportCsv)">CSV</button>
@@ -250,7 +256,7 @@ async function confirmApprove() {
               <div class="row-main">
                 <label :for="`f-${f.id}`">{{ f.label }}</label>
                 <input
-                  :id="`f-${f.id}`" class="input" :value="drafts[f.id] ?? f.value" :placeholder="f.placeholder || ''" :readonly="approved"
+                  :id="`f-${f.id}`" class="input" :value="drafts[f.id] ?? f.value" :placeholder="f.placeholder || ''" :readonly="approved || !mayEdit"
                   :maxlength="f.max_length || 300" autocomplete="off" spellcheck="false"
                   :aria-invalid="String(!!fieldErrors[f.id])" :aria-describedby="fieldErrors[f.id] ? `e-${f.id}` : undefined"
                   @focus="selectedId = f.id" @change="onEdit(f, $event)"
@@ -265,7 +271,7 @@ async function confirmApprove() {
               <CloseUp v-if="f.id === selectedId && sourceImage(f)" class="in-row" :page="sourceImage(f)" :box="readFrom(f).box" />
               <div v-if="f.status === 'flagged' && f.note" class="note">
                 <span>{{ f.note }}</span>
-                <button class="btn" @click="onCheck(f)">Value is correct</button>
+                <button v-if="mayEdit" class="btn" @click="onCheck(f)">Value is correct</button>
               </div>
             </div>
           </div>

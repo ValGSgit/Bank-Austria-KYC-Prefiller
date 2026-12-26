@@ -1,0 +1,42 @@
+# Application and reader, each locked down. The gateway (nginx.conf) and the virus scanner run beside them.
+# Settings and secrets come from kyc.env, which the bank's secret store provides (see docs/operations.md).
+services:
+  reader:
+    build: { context: .., dockerfile: deploy/reader.Dockerfile }
+    image: kyc-reader
+    network_mode: none            # nothing to reach, nothing to be reached by; only the shared socket
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 4g
+    memswap_limit: 4g
+    cpus: 2
+    pids_limit: 200
+    volumes: ["reader:/run/reader"]
+    restart: unless-stopped
+
+  app:
+    build: { context: .., dockerfile: deploy/app.Dockerfile }
+    image: kyc-app
+    env_file: kyc.env
+    environment:
+      KYC_MODE: production
+      KYC_READER_SOCKET: /run/reader/socket
+      KYC_DATABASE: /data/kyc.db
+      KYC_ANCHOR_FILE: /anchors/checkpoints.log
+    ports: ["127.0.0.1:8000:8000"]  # for the gateway on this machine only
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777,noexec,nosuid,nodev"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
+    volumes: ["reader:/run/reader", "data:/data", "anchors:/anchors"]
+    depends_on: [reader]
+    restart: unless-stopped
+
+volumes:
+  reader:
+  data:
+  anchors:                        # read by the bank's log collector, which forwards every line at once
